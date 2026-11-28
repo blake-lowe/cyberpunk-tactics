@@ -132,6 +132,9 @@ static func location(id: String) -> Dictionary:
 	l["id"] = id
 	if not (l.has("site") or l.has("profile") or l.has("scene")):
 		l.merge(location_types().get(String(l.get("type", "")), {}))
+		l.merge(location_route(id, l), true)
+		if String(l.get("profile", "x")) == "":   # routed off its type's profile (a ruin played underground)
+			l.erase("profile")
 	var code := SecurityCode.normalise(l.get("security_code"))
 	if not l.has("security") and not code.is_empty():
 		var lv := SecurityCode.level(code)
@@ -180,6 +183,75 @@ static func tower(id: String) -> Dictionary:
 ## Location type → generator (docs/world/locations.md).
 static func location_types() -> Dictionary:
 	return RulesDB.world("locations.json").get("types", {})
+
+
+## The map a location is played on beyond its type's building (docs/world/locations.md, Routes and
+## Pins): its pin if it has one, else one of its type's routes (and the "*" routes) that fit its
+## district's profile, picked by a stable hash of its id, so a place always plays the same way.
+## Returns the keys to put over the type's ({scene, profile?, site?}); {} keeps the type's own
+## place (a lone building, or the type's scene or profile). `l` is the entry with its type merged.
+## A famous place with a set piece keeps its recipe (SetPieces), so it has no route.
+static func location_route(id: String, l: Dictionary) -> Dictionary:
+	var data := RulesDB.world("locations.json")
+	var pin: Variant = (data.get("pins", {}) as Dictionary).get(id)
+	if pin is Dictionary:
+		var out := {}
+		for k in ["scene", "profile", "site"]:
+			if (pin as Dictionary).has(k):
+				out[k] = String(pin[k])
+		if not out.has("profile") and l.has("profile"):
+			out["profile"] = ""
+		return out
+	if SetPieces.for_location(id) != "":
+		return {}
+	var routes := routes_for(String(l.get("type", "")), String(l.get("district", "")))
+	if routes.is_empty():
+		return {}
+	var total := 0.0
+	for r in routes:
+		total += float(r.get("w", 1))
+	var x := float(posmod(hash(id + "#route"), 100000)) / 100000.0 * total
+	var pick: Dictionary = routes[-1]
+	for r in routes:
+		x -= float(r.get("w", 1))
+		if x < 0.0:
+			pick = r
+			break
+	if not pick.has("scene"):
+		return {}
+	var out := {"scene": String(pick.scene)}
+	var prof := String(pick.get("profile", ""))
+	if prof == "@district":
+		prof = String(district(String(l.get("district", ""))).get("profile", ""))
+	if prof != "":
+		out["profile"] = prof
+	if pick.has("site"):
+		out["site"] = String(pick.site)
+	if not out.has("profile") and l.has("profile"):   # a profile-only type (a market, a ruin) played as another scene
+		out["profile"] = ""
+	return out
+
+
+## The routes a `type` of place has in district `did` (locations.routes: the type's, then the "*"
+## ones), keeping those whose only / except fit the district's profile. [] when the type has none.
+static func routes_for(type: String, did: String) -> Array:
+	var all: Dictionary = RulesDB.world("locations.json").get("routes", {})
+	var prof := String(district(did).get("profile", ""))
+	var out: Array = []
+	var cands: Array = (all.get(type, []) as Array).duplicate()
+	if cands.is_empty():   # a type with no routes of its own keeps its own place beside the "*" ones
+		cands.append({"w": 1})
+	for r in all.get("*", []):
+		if not type in (r.get("except_types", []) as Array):
+			cands.append(r)
+	for r in cands:
+		var only: Array = r.get("only", [])
+		if not only.is_empty() and not prof in only:
+			continue
+		if prof in (r.get("except", []) as Array):
+			continue
+		out.append(r)
+	return out
 
 
 # --- Districts (data/world/city.json) ----------------------------------------------------

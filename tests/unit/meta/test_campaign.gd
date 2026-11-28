@@ -24,12 +24,15 @@ func test_a_won_gig_pays_and_awards_ip() -> void:
 	var c := Campaign.new_game(6)
 	var pay: int = int(c.board[0].pay)
 	var e := _finish(c, true)
+	var at := c.day * Campaign.DAY_MINUTES + c.minutes   # the clock when the crew got there
+	var gig := c.active_gig.duplicate()
 	var r := c.resolve(e)
 	assert_true(r.won)
 	assert_eq(c.eb, 1000 + pay)
 	assert_eq(c.crew[0].ip, int(Campaign.IP_GROUP.together), "everyone came back: the Group column's 30 (p410)")
 	assert_true(c.crew.all(func(m): return m.reputation >= 1), "a won gig is a deed everyone there is known for (p193)")
-	assert_eq(c.day, 2)
+	assert_eq(c.day * Campaign.DAY_MINUTES + c.minutes - at, Campaign.after_gig_minutes(gig, e.init.round_num),
+		"the clock moves on by the job, the drive home and a night's sleep")
 	assert_true(c.active_gig.is_empty())
 
 

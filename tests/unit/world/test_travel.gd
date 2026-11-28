@@ -52,12 +52,58 @@ func test_taking_a_gig_drives_out_from_the_safehouse() -> void:
 	var c := Campaign.new_game(7)
 	assert_eq(c.safehouse_district, "little_china", "a new crew starts in Little China")
 	c.board[0]["district"] = "heywood_docks"
+	c.board[0].erase("hour")   # a job with no hour of its own: it starts when the crew gets there
 	var day0 := c.day
 	var gig := c.accept(0)
 	assert_eq(int(gig.travel_minutes), 35)
 	assert_eq(c.minutes, 35, "the clock moves on by the drive")
 	assert_eq(c.day, day0)
 	assert_true(c.log.any(func(l): return l.contains("35 minutes")), "the log says how long the drive took")
+
+
+func test_a_job_is_at_its_own_hour() -> void:
+	var c := Campaign.new_game(7)
+	c.board[0]["district"] = "heywood_docks"
+	c.board[0]["hour"] = 22
+	c.minutes = 21 * 60
+	var day0 := c.day
+	var gig := c.accept(0)
+	assert_eq(c.minutes, 22 * 60, "the crew is there at the job's hour")
+	assert_eq(c.day, day0)
+	assert_eq(int(gig.hour), 22)
+	assert_eq(int(gig.wait_minutes), 25, "an hour less the 35-minute drive")
+	var c2 := Campaign.new_game(7)
+	c2.board[0]["district"] = "heywood_docks"
+	c2.board[0]["hour"] = 2
+	c2.minutes = 21 * 60
+	c2.accept(0)
+	assert_eq(c2.day, day0 + 1, "an hour already gone today is tomorrow's")
+	assert_eq(c2.minutes, 2 * 60)
+
+
+func test_putting_a_job_off_costs_a_day() -> void:
+	var c := Campaign.new_game(7)
+	c.board[0]["district"] = "heywood_docks"
+	c.board[0]["hour"] = 14
+	c.minutes = 9 * 60
+	assert_true(Campaign.can_reschedule(c.board[0]))
+	assert_eq(Campaign.reschedule_label(c.board[0]), "GO AT NIGHT (+1 DAY)")
+	assert_true(c.reschedule(0))
+	assert_eq(int(c.board[0].hour), 21, "the night's middle")
+	assert_true(Campaign.hour_label(c.board[0]).begins_with("+1 DAY"))
+	assert_true(c.reschedule(0))
+	assert_eq(int(c.board[0].hour), 2, "then after midnight")
+	assert_eq(Campaign.reschedule_label(c.board[0]), "AS OFFERED")
+	assert_true(c.reschedule(0))
+	assert_eq(int(c.board[0].hour), 14, "round to its own time: as offered")
+	assert_false(c.board[0].has("rescheduled"))
+	c.reschedule(0)
+	var day0 := c.day
+	c.accept(0)
+	assert_eq(c.day, day0 + 1, "the night after")
+	assert_eq(c.minutes, 21 * 60)
+	var t := c.tower_gig(RulesDB.gen("gigs.json"), String(World.towers().keys()[0]))
+	assert_false(Campaign.can_reschedule(t), "a tower job keeps its sky")
 
 
 func test_the_clock_rolls_minutes_into_days() -> void:
@@ -76,6 +122,7 @@ func test_the_clock_rolls_minutes_into_days() -> void:
 func test_a_gig_with_no_district_takes_no_time() -> void:
 	var c := Campaign.new_game(7)
 	c.board[0]["district"] = ""
+	c.board[0].erase("hour")
 	var gig := c.accept(0)
 	assert_false(gig.has("travel_minutes"))
 	assert_eq(c.minutes, 0)

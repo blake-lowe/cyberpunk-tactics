@@ -345,3 +345,36 @@ func test_v21_market_gets_stock_and_keeps_its_listings() -> void:
 	empty["version"] = 21
 	empty["market"] = {}
 	assert_eq(SaveMigrations.migrate(empty).market, {}, "no market: the load rolls one")
+
+
+## v23: board variety and the clock. A v22 save has no `recent` gigs and no famous-place day; its
+## offers have no hour and still start when the crew gets there.
+func test_v22_gains_recent_and_famous_due() -> void:
+	var c0 := Campaign.new_game(4)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(c0.to_dict()))
+	d["version"] = 22
+	d.erase("recent")
+	d.erase("famous_due")
+	for b in d.board:
+		b.erase("hour")
+	var mig := SaveMigrations.migrate(JSON.parse_string(JSON.stringify(d)))
+	assert_eq(int(mig.version), SaveMigrations.CURRENT)
+	assert_eq(mig.recent, [])
+	assert_eq(int(mig.famous_due), int(d.day) + 7, "a week from the save's day")
+	var c := Campaign.from_dict(JSON.parse_string(JSON.stringify(d)))
+	assert_eq(c.famous_due, c.day + 7)
+	c.board[0]["district"] = ""
+	var m0 := c.minutes
+	c.accept(0)
+	assert_eq(c.minutes, m0, "an hourless offer starts when the crew gets there")
+
+
+func test_recent_and_hours_survive_a_save() -> void:
+	var c := Campaign.new_game(8)
+	c.recent.append({"location": "kabuki_19", "district": "kabuki", "scene": "arcology"})
+	c.reschedule(0)
+	var back := Campaign.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	assert_eq(back.recent, c.recent)
+	assert_eq(back.famous_due, c.famous_due)
+	assert_eq(int(back.board[0].hour), int(c.board[0].hour))
+	assert_eq(JSON.stringify(back.to_dict()), JSON.stringify(c.to_dict()), "the round trip is exact")
