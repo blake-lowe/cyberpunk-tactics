@@ -14,7 +14,20 @@ func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 			carrier = int(u.id)
 			break
 	var cell: Vector3i = e.units[carrier].pos if carrier >= 0 else Vector3i(origin.x, origin.y, e.m.street)
-	o.merge({"cell": cell, "carrier": carrier, "drop": e.secure_cell(target_sid, origin, "package"), "delivered": false})
+	o.merge({"cell": cell, "carrier": carrier, "drop": place("package", target_sid, origin), "delivered": false})
+	intel_line("the drop point")
+
+
+## Intel Moves: the drop point changes before the package is left there.
+func relocate(dice: Dice) -> Dictionary:
+	if bool(o.get("delivered", false)):
+		return {}
+	var p := _new_spot(dice, o.drop)
+	if p.is_empty():
+		return {}
+	o.drop = p.cell
+	o.spot = p.spot
+	return {"cell": p.cell, "what": "the drop point", "spot": p.spot}
 
 
 func check_end() -> String:

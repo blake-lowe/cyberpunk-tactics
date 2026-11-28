@@ -84,7 +84,7 @@ static func hardened(c: Combatant) -> bool:
 
 ## Whether `u` can roll for morale now.
 static func eligible(e: Encounter, u: Dictionary) -> bool:
-	if u.c.dead or not u.c.can_act() or u.has("broke") or u.has("turret") or u.get("vip", false) or u.get("civ", false) \
+	if u.c.dead or not u.c.can_act() or u.has("broke") or u.has("turret") or u.has("drone") or u.get("vip", false) or u.get("civ", false) \
 			or u.get("captive", false) or u.get("carried", false):
 		return false
 	var ai := String(e.sides[int(u.team)].ai)
@@ -109,7 +109,7 @@ static func side_stress(e: Encounter, t: int) -> Dictionary:
 	var out := 0
 	var top := 0
 	for u in e.units:
-		if side_of(u) != t or u.has("turret") or u.get("civ", false):
+		if side_of(u) != t or u.has("turret") or u.has("drone") or u.get("civ", false):
 			continue
 		total += 1
 		if down(u):

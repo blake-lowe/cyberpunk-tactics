@@ -10,7 +10,7 @@ extends "res://src/tactical/objectives/data_theft.gd"
 
 func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
 	super(target_sid, origin, sec)   # the NET's most valuable File, when the building has a NET
-	var cell := e.secure_cell(target_sid, origin, "machine")
+	var cell := place("machine", target_sid, origin, "machine")
 	var devices: Dictionary = cfg.devices
 	var keys := devices.keys()
 	var kind: String = keys[e.dice.d(keys.size()) - 1]
@@ -19,6 +19,7 @@ func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
 	e.m.add_cover(entry)
 	e.los.cover_hp[cell] = int(entry.hp)
 	o.merge({"cell": cell, "device": kind, "name": devices[kind], "progress": 0})
+	intel_line(String(devices[kind]))
 
 
 func plant_actions() -> int:

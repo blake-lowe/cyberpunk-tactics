@@ -4,7 +4,20 @@ extends Objective
 
 
 func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
-	o.merge({"cell": e.secure_cell(target_sid, origin, "package"), "carrier": -1})
+	o.merge({"cell": place("package", target_sid, origin), "carrier": -1})
+	intel_line("the " + item_short("package"))
+
+
+## Intel Moves: a package nobody has picked up yet is moved to another spot.
+func relocate(dice: Dice) -> Dictionary:
+	if done() or int(o.get("carrier", -1)) >= 0:
+		return {}
+	var p := _new_spot(dice, o.cell)
+	if p.is_empty():
+		return {}
+	o.cell = p.cell
+	o.spot = p.spot
+	return {"cell": p.cell, "what": "the " + item_short("package"), "spot": p.spot}
 
 
 func before_check() -> void:   # a carrier who can't act drops the package on their square

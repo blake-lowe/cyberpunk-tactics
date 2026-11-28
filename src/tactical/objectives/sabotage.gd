@@ -4,16 +4,31 @@ extends Objective
 
 
 ## The machine: a big piece of hardware (cover) in the target building's most secure room.
+## On a drawn spot (ObjectiveSpots, Objective.place): out in the yard or on the roof the machine is
+## a generator or a transformer (cfg targets_by_spot); a `vehicle` spot's target is the parked car
+## itself (cfg vehicle_target: its cover square, its own HP), nothing new set down.
 func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
-	var cell := e.secure_cell(target_sid, origin, "machine")
+	var cell := place("machine", target_sid, origin, "machine")
 	var targets: Dictionary = cfg.targets
-	var kinds := targets.keys()
+	var kinds: Array = ((cfg.get("targets_by_spot", {}) as Dictionary).get(String(o.get("spot", "")), targets.keys()) as Array).filter(func(k): return targets.has(k))
+	if kinds.is_empty():
+		kinds = targets.keys()
 	var kind: String = kinds[e.dice.d(kinds.size()) - 1]
-	var entry := Furnish.cover_entry("machine", cell.z, Vector2i(cell.x, cell.y), e.m.label(cell.z, cell.x, cell.y))
-	entry.kind = kind
-	e.m.add_cover(entry)
-	e.los.cover_hp[cell] = int(entry.hp)
-	o.merge({"cell": cell, "target_kind": kind, "name": targets[kind], "planted": false, "boom_round": -1})
+	var name := String(targets[kind])
+	var car := ObjectiveSpots.cover_beside(e.m, cell, ["car"]) if String(o.get("spot", "")) == "vehicle" else Vector3i(-1, -1, -1)
+	if car.x >= 0:
+		cell = car
+		kind = "car"
+		name = String(cfg.get("vehicle_target", "the car"))
+		if not e.los.cover_hp.has(cell):
+			e.los.cover_hp[cell] = int(e.m.cover_at(cell.z, Vector2i(cell.x, cell.y)).get("hp", 20))
+	else:
+		var entry := Furnish.cover_entry("machine", cell.z, Vector2i(cell.x, cell.y), e.m.label(cell.z, cell.x, cell.y))
+		entry.kind = kind
+		e.m.add_cover(entry)
+		e.los.cover_hp[cell] = int(entry.hp)
+	o.merge({"cell": cell, "target_kind": kind, "name": name, "planted": false, "boom_round": -1})
+	intel_line(name)
 
 
 func check_end() -> String:

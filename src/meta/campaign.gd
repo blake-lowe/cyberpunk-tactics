@@ -649,7 +649,7 @@ static func code_label(gig: Dictionary) -> String:
 ## Utility Code comes into play (SecurityCode.utilities_happen); the detection clock on a stealth
 ## gig (Clocks, SPM p.25) and the offer's hidden plot twist (Twist, SPM p.75-76), if it has one.
 static func encounter_opts(gig: Dictionary) -> Dictionary:
-	var o := {"complications": true, "utilities": true, "clocks": "auto"}
+	var o := {"complications": true, "utilities": true, "clocks": "auto", "spots": true, "opposition": true}   # objective spots, site-sized opposition (Encounter.spots, opposition)
 	if gig.get("twist") is Dictionary:
 		o["twist"] = (gig.twist as Dictionary).duplicate(true)
 	if gig.get("scene_event") is Dictionary:   # the street round it (SceneEvent), rolled when the gig started

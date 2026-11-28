@@ -19,7 +19,7 @@ var cfg: Dictionary = {}   ## this kind's entry in data/gen/objectives.json
 ## The module for `kind` (unknown kinds play as "eliminate").
 static func make(kind: String, enc: Encounter) -> Objective:
 	var all := RulesDB.gen("objectives.json")
-	var key := kind if all.has(kind) and kind != "_doc" else "eliminate"
+	var key := kind if all.has(kind) and not kind.begins_with("_") else "eliminate"
 	var c: Dictionary = all[key]
 	var script: GDScript = load(DIR + String(c.script))
 	var ob: Objective = script.new()
@@ -31,7 +31,7 @@ static func make(kind: String, enc: Encounter) -> Objective:
 
 ## Every registered objective kind.
 static func kinds() -> Array:
-	return RulesDB.gen("objectives.json").keys().filter(func(k): return k != "_doc")
+	return RulesDB.gen("objectives.json").keys().filter(func(k): return not String(k).begins_with("_"))
 
 
 # --- Hooks (override what the kind needs) ------------------------------------------------
@@ -205,6 +205,53 @@ func shown_marks(fog: bool) -> Array:
 ## rendezvous at the map's edge also leaves by it (exit_cells override).
 func exit_cells() -> Array:
 	return e.extract_cells.keys()
+
+
+# --- Where the objective is (ObjectiveSpots) ---------------------------------------------
+
+## The objective's square for `role` (vip, captive, package, machine: the roles a set piece's
+## anchors name). A gig that draws spots (Encounter.spots: campaign gigs and dev maps) draws one
+## of this kind's spot types (ObjectiveSpots), unless the map is a set piece (its anchors are
+## authored) or the draw lands on "secure"; otherwise the target building's most secure square
+## (Encounter.secure_cell), as before. Records o.spot (the spot type) and logs the fixer's intel.
+func place(role: String, target_sid: int, origin: Vector2i, need := "stand", min_room := 0) -> Vector3i:
+	if e.spots and String(e.m.params.get("setpiece", "")) == "":
+		var p := ObjectiveSpots.pick(e, String(o.kind), target_sid, origin, need, null, [], [e.spot_force] if e.spot_force != "" else [])
+		if not p.is_empty() and String(p.spot) != "secure":
+			o["spot"] = String(p.spot)
+			return p.cell
+	o["spot"] = "secure"
+	return e.secure_cell(target_sid, origin, role, min_room)
+
+
+## The fixer's word on where it is, for the log: "Intel: the package is in the loading bay."
+func intel_line(what: String) -> void:
+	var b := ObjectiveSpots.brief(String(o.get("spot", "")))
+	if b != "" and e.spots:
+		e.say("Intel: %s is %s." % [what, b])
+
+
+## Intel Moves (Twist, SPM p.76): what the job is about shifts mid-gig to another spot. Returns
+## {cell, what, spot} when it moved (the view's marker follows: Twist's event names the square), {}
+## when this job has nothing that can move now. Default: nothing moves.
+func relocate(_dice: Dice) -> Dictionary:
+	return {}
+
+
+## A fresh spot for relocate(): one of this kind's spot types again, at least 8 squares' walk
+## from `from` ({} when none fits). `need` as for place.
+func _new_spot(dice: Dice, from: Vector3i, need := "stand") -> Dictionary:
+	var tsid := -1
+	for st in e.m.structures:
+		if st.target:
+			tsid = int(st.id)
+	var origin: Vector2i = Vector2i(e.extract_cells.keys()[0].x, e.extract_cells.keys()[0].y) if not e.extract_cells.is_empty() else Vector2i.ZERO
+	var w := ObjectiveSpots.weights(String(o.kind), String(e.m.structures[tsid].get("site", "")) if tsid >= 0 else "")
+	var others: Array = w.keys().filter(func(k): return String(k) != String(o.get("spot", "")))
+	var p := ObjectiveSpots.pick(e, String(o.kind), tsid, origin, need, dice, [from], others)
+	if p.is_empty():
+		p = ObjectiveSpots.pick(e, String(o.kind), tsid, origin, need, dice, [from])
+	return p
 
 
 # --- Helpers ---------------------------------------------------------------------------

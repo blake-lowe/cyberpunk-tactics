@@ -371,8 +371,8 @@ func test_board_gigs_save_their_codes() -> void:
 		assert_eq(Campaign.code_label(back.board[i]), Campaign.code_label(camp.board[i]))
 		var owned := String(World.location(String(back.board[i].location)).get("owner", "")) != ""
 		var twisted := back.board[i].get("twist") is Dictionary
-		assert_eq(Campaign.encounter_opts(back.board[i]).keys().size(), 9 + int(owned) + int(twisted),
-			"faction, three codes, the district, who guards, the owner if any, the complication and utility rolls, the clocks and the twist if any reach the encounter")
+		assert_eq(Campaign.encounter_opts(back.board[i]).keys().size(), 11 + int(owned) + int(twisted),
+			"faction, three codes, the district, who guards, the owner if any, the complication and utility rolls, the clocks, the spot and opposition draws and the twist if any reach the encounter")
 
 
 func test_a_v7_board_gets_codes_on_load() -> void:

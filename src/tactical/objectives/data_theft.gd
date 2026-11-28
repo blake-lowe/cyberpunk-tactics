@@ -4,7 +4,7 @@ extends Objective
 ## plays as clearing it. State: {structure, node}.
 
 
-func setup(target_sid: int, _origin: Vector2i, _sec: int) -> void:
+func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 	if not e.m.architectures.has(target_sid):
 		return
 	var a: NetArchitecture = e.m.architectures[target_sid]
@@ -13,6 +13,52 @@ func setup(target_sid: int, _origin: Vector2i, _sec: int) -> void:
 		if best < 0 or int(nd.value) > int(a.nodes[best].value):
 			best = nd.id
 	o.merge({"structure": target_sid, "node": best})
+	if String(o.kind) == "data" and best >= 0:
+		_file_terminal(a, target_sid, origin)
+
+
+## Where the data sits (ObjectiveSpots, a drawn spot): the target File is on a terminal of its own
+## in that room (a server room, a back office, the front desk), an access point whose port joins
+## the File's own subnet, so a Netrunner who gets there jacks in on the File's level. Anywhere else
+## they come in by the NET's other access points as before. The book's NETs have access points in
+## named places (a front desk, a floor's landing: CPR core p.198, the sample gig's NET, p.405
+## # RULES-UNVERIFIED page); HOUSE-RULE: the port at the File's level. The "net" spot (and every
+## gig that draws no spots) keeps the plain NET. State: terminal (device id), cell.
+func _file_terminal(a: NetArchitecture, target_sid: int, origin: Vector2i) -> void:
+	var cell := Vector3i(-1, -1, -1)
+	if e.spots and String(e.m.params.get("setpiece", "")) == "":
+		var p := ObjectiveSpots.pick(e, "data", target_sid, origin, "device", null, [], [e.spot_force] if e.spot_force != "" else [])
+		if not p.is_empty():
+			o["spot"] = String(p.spot)
+			if String(p.spot) != "net":
+				cell = p.cell
+	if cell.x < 0:
+		o["spot"] = String(o.get("spot", "net"))
+		return
+	var fnode: Dictionary = a.nodes[int(o.node)]
+	var hub := -1
+	for n in a.nodes:
+		if String(n.type) == "hub" and int(n.subnet) == int(fnode.subnet):
+			hub = int(n.id)
+	if hub < 0:
+		o.spot = "net"
+		return
+	var l := e.m.label(cell.z, cell.x, cell.y)
+	var dev := {"id": e.m.devices.size(), "type": "terminal", "floor": cell.z, "pos": Vector2i(cell.x, cell.y),
+		"room": l, "zone": int(e.m.rooms[l].zone) if l >= 0 else TacMap.Zone.PUBLIC, "group": "", "structure": target_sid,
+		"access_point": true, "file_terminal": true}
+	e.m.devices.append(dev)
+	var port := a.add_node({"type": "port", "zone": a.nodes[hub].zone, "subnet": a.nodes[hub].subnet, "device": dev.id})
+	a.link(hub, port)
+	a.access_points.append({"device": dev.id, "entry_node": port})
+	o["terminal"] = int(dev.id)
+	o["cell"] = cell
+	intel_line("the data")
+
+
+## The File's own terminal (a drawn spot), or (-1, -1, -1).
+func terminal_cell() -> Vector3i:
+	return o.get("cell", Vector3i(-1, -1, -1)) if int(o.get("terminal", -1)) >= 0 else Vector3i(-1, -1, -1)
 
 
 ## The File pulled. Putting the guards down is not the job (owner, playtest v0.10.1: the gig ended
@@ -84,6 +130,15 @@ func marks(_fog: bool) -> Array:
 		if dist < bd:
 			bd = dist
 			best = dp
-	if best.x < 0:
-		return []
-	return [{"cell": best, "h": 0.7, "label": "★ ACCESS POINT", "tone": "cyan"}]
+	var out: Array = []
+	var tc := terminal_cell()   # the File's own terminal (a drawn spot): the way in at its level
+	if tc.x >= 0:
+		out.append({"cell": tc, "h": 0.9, "label": "★ DATA TERMINAL", "tone": "cyan"})
+	if best.x >= 0 and best != tc:
+		out.append({"cell": best, "h": 0.7, "label": "★ ACCESS POINT", "tone": "cyan"})
+	return out
+
+
+## The File's own terminal when the data sits on one (a drawn spot), else none.
+func focus_cell() -> Vector3i:
+	return terminal_cell()

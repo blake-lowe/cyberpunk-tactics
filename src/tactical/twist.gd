@@ -26,9 +26,13 @@ extends RefCounted
 ## - devices {camera: n, turret: n}: extra devices in the target building (start only: the view
 ##   builds devices with the map);
 ## - weather "roll": the weather turns (Weather.turn: a storm or hazard from atmospheres.json
-##   twist_pool blows in; its sight and heat rules from then on, the view's sky and rain with it).
+##   twist_pool blows in; its sight and heat rules from then on, the view's sky and rain with it);
+## - objective "moves" (Intel Moves, SPM p.76's Unexpected Detour): what the job is about shifts to
+##   another of its kind's spots (Objective.relocate: a package nobody holds, the drop point, a
+##   captive not yet freed, a mark not yet running); the callout says where and the view's marker
+##   (and camera) follows it.
 
-const FX := ["units", "extraction", "response", "response_mult", "mark", "tier_up", "clock", "devices", "weather"]
+const FX := ["units", "extraction", "response", "response_mult", "mark", "tier_up", "clock", "devices", "weather", "objective"]
 const TRIGGERS := ["objective_done", "round", "alarm", "start"]
 const NONE := "none"
 const NEXT_TIER := {"mook": "lieutenant", "lieutenant": "mini_boss", "mini_boss": "mini_boss", "boss": "boss"}
@@ -237,6 +241,7 @@ static func spring(e: Encounter) -> void:
 				out.applied.append("clock")
 				out.lines.append("%s: %dd6 on the clock." % [c.label.capitalize(), c.size])
 			"devices": _devices(e, fx.devices, out)
+			"objective": _objective_moves(e, String(fx.objective), out)
 			"weather":
 				var w := Weather.turn(e)
 				if w == "":
@@ -254,6 +259,8 @@ static func spring(e: Encounter) -> void:
 	ev["text"] = text
 	ev["units"] = out.units
 	ev["cells"] = e.extract_cells.keys() if "extraction" in out.applied else []
+	if "objective" in out.applied:
+		ev["cells"] = [out.moved]
 	e.say("Plot twist: %s. %s %s" % [String(e.twist.label), String(r.get("note", "")).capitalize(), text])
 	e._twist_busy = false
 
@@ -451,7 +458,7 @@ static func _tier_up(e: Encounter, out: Dictionary) -> void:
 		var order := {"mini_boss": 3, "lieutenant": 2, "mook": 1}
 		var bs := -1
 		for u in e.units:
-			if int(u.team) == Encounter.OPFOR and not u.c.dead and u.c.can_act() and not u.has("turret") and not u.has("broke"):
+			if int(u.team) == Encounter.OPFOR and not u.c.dead and u.c.can_act() and not u.has("turret") and not u.has("drone") and not u.has("broke"):
 				var s := int(order.get(String(u.c.role), 0))
 				if s > bs:
 					bs = s
@@ -481,6 +488,23 @@ static func _tier_up(e: Encounter, out: Dictionary) -> void:
 	out.applied.append("tier_up")
 	out.units.append(t)
 	out.lines.append("%s fights like a %s." % [c.display_name, String(Complication.TIER_NAMES.get(tier, tier))])
+
+
+## Intel Moves: the objective's thing goes to another spot (Objective.relocate, drawn on the gig's
+## dice). Its line names the new place in the fixer's words (ObjectiveSpots.brief).
+static func _objective_moves(e: Encounter, how: String, out: Dictionary) -> void:
+	if how != "moves" or e.obj == null:
+		out.skipped.append("objective")
+		return
+	var r := e.obj.relocate(e.dice)
+	if r.is_empty():
+		out.skipped.append("objective")
+		return
+	out.applied.append("objective")
+	out["moved"] = r.cell
+	var b := ObjectiveSpots.brief(String(r.spot))
+	var what := String(r.what)
+	out.lines.append("New word: %s %s." % [what.left(1).to_upper() + what.substr(1), ("is now " + b) if b != "" else "has moved"])
 
 
 ## Trap Location: extra cameras and turrets in the target building's restricted rooms (before the

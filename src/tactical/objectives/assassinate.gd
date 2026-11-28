@@ -9,7 +9,7 @@ extends Objective
 ## other than the deploy zone (in a tower band, the lift car on its lowest storey: TowerGen `exit`), where
 ## the mark runs once the alarm goes up.
 func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
-	var cell := e.secure_cell(target_sid, origin, "vip")
+	var cell := place("vip", target_sid, origin)
 	var name := mark_name(e.dice, cfg)
 	var block := vip_block(e.opfor_faction, cfg, e.dice)
 	var vip: Combatant
@@ -40,6 +40,73 @@ func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
 			exits.append(Vector3i(en.pos.x, en.pos.y, int(en.get("floor", 0))))
 	# intel: the fixer names the room the mark is holed up in (the crew's marker starts there)
 	o.merge({"target": vu.id, "name": name, "exits": exits, "escaped": false, "intel": cell})
+	if String(o.get("spot", "")) == "patrol" and not _walk_the_floor(vu):
+		var lz := e.m.label(cell.z, cell.x, cell.y)
+		o.spot = "back_room" if lz >= 0 and int(e.m.rooms[lz].zone) >= TacMap.Zone.STAFF else "lobby"   # no round to walk here: they wait
+	intel_line(name)
+
+
+## A moving mark (the `patrol` spot): they walk a round of the target building's floor, room to
+## room (cfg route_stops squares on their floor, each at least route_gap apart by walking), the
+## bodyguards at their heels (Encounter.patrol_step: `follow`). HOUSE-RULE: the book leaves where
+## the mark is to the GM; a mark on the move is the classic "catch them between rooms".
+func _walk_the_floor(vu: Dictionary) -> bool:
+	var dice := ObjectiveSpots.dice_for(e.m, "assassinate", 1)
+	var stops := int(cfg.get("route_stops", 3))
+	var gap := int(cfg.get("route_gap", 6))
+	var reach: Dictionary = e._keys(func(): return e.nav.reachable(vu.pos, int(cfg.get("route_reach", 30)), {}))
+	var sid := int(e.m.rooms[e.m.label(vu.pos.z, vu.pos.x, vu.pos.y)].structure) if e.m.label(vu.pos.z, vu.pos.x, vu.pos.y) >= 0 else -1
+	var by_room := {}
+	for v in reach:
+		var l := e.m.label(v.z, v.x, v.y)
+		if v.z != vu.pos.z or l < 0 or int(e.m.rooms[l].structure) != sid or e.m.has_cover_at(v.z, Vector2i(v.x, v.y)) \
+				or e.m.t(v.z, v.x, v.y) in [TacMap.T.DOOR, TacMap.T.STAIRS, TacMap.T.ELEVATOR] or bool(e.m.rooms[l].get("outdoor", false)):
+			continue
+		if not by_room.has(l) or int(reach[v]) > int(reach[by_room[l]]):
+			by_room[l] = v
+	var rooms := by_room.keys()
+	rooms.sort()
+	var route: Array = [vu.pos]
+	for i in rooms.size():
+		if route.size() > stops:
+			break
+		var l: int = rooms[dice.d(rooms.size()) - 1]
+		var v: Vector3i = by_room[l]
+		if route.any(func(r): return Vector2(r.x - v.x, r.y - v.y).length() < gap):
+			continue
+		route.append(v)
+	if route.size() < 2:
+		return false
+	vu["patrol"] = route
+	vu["patrol_i"] = 1
+	vu["walk_round"] = true   # a walk round the floor: the posting keeps it (Encounter._post_guards; not StreetLife`s `route`)
+	for u in e.units:
+		if u.get("bodyguard", false):
+			u["follow"] = int(vu.id)
+	return true
+
+
+## Intel Moves: the mark (still standing, not yet running) goes elsewhere: they walk to another
+## spot, the fixer's word with them (the marker jumps there).
+func relocate(dice: Dice) -> Dictionary:
+	var vip: Dictionary = e.units[int(o.target)]
+	if done() or vip.c.dead or not vip.c.can_act() or vip.alerted or bool(o.get("escaped", false)):
+		return {}
+	var p := _new_spot(dice, vip.pos)
+	if p.is_empty():
+		return {}
+	vip["patrol"] = [p.cell]   # off to the new place, and they stay there
+	vip["patrol_i"] = 0
+	vip["walk_round"] = true
+	o.intel = p.cell
+	if not o.has("seen"):
+		o["seen"] = {}
+	o.seen[int(vip.id)] = p.cell   # the marker goes where the word says, not where they were seen
+	o.spot = p.spot
+	for u in e.units:
+		if u.get("bodyguard", false) and not u.c.dead:
+			u["follow"] = int(vip.id)
+	return {"cell": p.cell, "what": String(o.name), "spot": p.spot}
 
 
 ## The mark's name: a Night City person (Names.full_name over data/gen/names.json, `cfg.name_gen`)
@@ -132,7 +199,9 @@ func marks(fog: bool) -> Array:
 	if not fog or _in_sight(vip):
 		return [{"cell": vip.pos, "h": 1.6, "label": label, "tone": "red", "unit": vip.id}]
 	var last := _sighted(vip, o.get("intel", vip.pos))
-	return [{"cell": last, "h": 1.6, "label": label + " · LAST SEEN", "tone": "red"}]
+	var seen_once: bool = (o.get("seen", {}) as Dictionary).has(int(vip.id))
+	var tail := " · ON THE MOVE" if String(o.get("spot", "")) == "patrol" and not seen_once else " · LAST SEEN"
+	return [{"cell": last, "h": 1.6, "label": label + tail, "tone": "red"}]
 
 
 func focus_unit() -> int:

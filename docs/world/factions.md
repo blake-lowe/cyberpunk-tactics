@@ -3538,7 +3538,7 @@ Reckoned the world's best PMC: the Exec Zone's deputized police, and contracted 
 		"south_night_city",
 		"the_glen"
 	],
-	"doctrine": "corp_military",
+	"doctrine": "elite_pmc",
 	"roster": {
 		"ranks": {
 			"mook": "Lazarus Rookie",
@@ -3910,7 +3910,7 @@ Playland by the Sea's on-site security: more drones (SMGs, dart guns, the odd gr
 	"territory": [
 		"playland"
 	],
-	"doctrine": "corp_standard",
+	"doctrine": "drone_security",
 	"roster": {
 		"ranks": {
 			"mook": "Lightning Guard",

@@ -3052,7 +3052,7 @@
 				"south_night_city",
 				"the_glen"
 			],
-			"doctrine": "corp_military",
+			"doctrine": "elite_pmc",
 			"roster": {
 				"ranks": {
 					"mook": "Lazarus Rookie",
@@ -3375,7 +3375,7 @@
 			"territory": [
 				"playland"
 			],
-			"doctrine": "corp_standard",
+			"doctrine": "drone_security",
 			"roster": {
 				"ranks": {
 					"mook": "Lightning Guard",

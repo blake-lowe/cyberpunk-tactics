@@ -109,6 +109,9 @@ var hid := 0                        ## units that broke and hid this gig (Morale
 var fled := 0                       ## units that ran off the map this gig (Morale)
 var loot: Array[Dictionary] = []    ## what the crew found on bodies (CorpseLoot.search): {body, by, table, roll, label, kind, items, eb, lead, keycard, net_code}
 var login_codes := 0                ## NET login codes found on bodies: each opens one Password (firewall) on this site's NET without a roll (HOUSE-RULE)
+var spots := false                  ## the objective's spot is drawn by kind and site (ObjectiveSpots; opts.spots: campaign gigs, dev maps)
+var spot_force := ""                ## opts.spot: draw only this spot type (review renders, tests)
+var opposition := false             ## the site's opposition scales with its size and security (Security.site_roster, doctrine patrols, turrets, drones; opts.opposition)
 
 
 ## opts: {faction: the gig's target faction id (World), default generic private security;
@@ -128,11 +131,18 @@ var login_codes := 0                ## NET login codes found on bodies: each ope
 ## owner faction, whose people a venue code's staff are (SecurityCode.respondent); neutral_ground /
 ## free_for_all: a set piece's rules for any map (NeutralGround, FreeForAll; by default the map's
 ## set piece's own); scene_event: the street round the gig (SceneEvent: {table, id, ...}, rolled
-## when the gig started); street_life: false leaves everyday life out (StreetLife; default on)}.
+## when the gig started); street_life: false leaves everyday life out (StreetLife; default on);
+## spots: true draws where the objective is by kind and site (ObjectiveSpots; default false:
+## secure_cell's deepest room, which tests and tools keep); opposition: true sizes the posts by
+## the site's size and security on the p.399 battle budget, walks the doctrine's patrols and
+## fits its turrets, cameras and drones (Security.site_roster; default false, the flat budget)}.
 static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "data", opts: Dictionary = {}) -> Encounter:
 	var e := Encounter.new()
 	opts = SetPieces.encounter_opts(p_map, opts)   # a set piece's per-seed variant (an estate's owner) brings its own code
 	e.opfor_faction = String(opts.get("faction", World.DEFAULT_OPFOR))
+	e.spots = bool(opts.get("spots", false)) or String(opts.get("spot", "")) != ""
+	e.spot_force = String(opts.get("spot", ""))
+	e.opposition = bool(opts.get("opposition", false))
 	e.district = String(opts.get("district", ""))
 	e.site_owner = String(opts.get("owner", ""))
 	if not World.has_faction(e.opfor_faction):
@@ -180,11 +190,15 @@ static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "
 	e.post_faction = guards if World.has_faction(guards) else e.opfor_faction
 	e._hardened_posts = bool(e.code.hardened) and guards != ""
 	e.doctrine = Security.for_site(e.post_faction, site, String(p_map.params.get("scene", "")))
+	if e.opposition:   # the site's own variant of the faction's doctrine (a gang's den or its turf, a corp's black site)
+		e.doctrine = Security.for_site_varied(e.post_faction, site, String(p_map.params.get("scene", "")), sec)
 	# CPR p399 budget, strongest first (target building posts), at the map's 1-3 security level. A
 	# site code's intensity reaches the posts through that level once (Campaign: a gig keeps to its
 	# location's level, SecurityCode.level, only when the code guards the place); the intensity
 	# table's crew-size shift (budget_crew_size, NC2045 p.7) sizes the responses alone.
 	var roster := Security.roster(e.doctrine, crew.size(), sec)
+	if e.opposition:   # sized by the target building too (Security.site_roster: the p399 battle for the level, per its squares)
+		roster = Security.site_roster(e.doctrine, crew.size(), sec, e.target_area(target_sid))
 	# Objective: a module per kind (data/gen/objectives.json); made here so it can say whether the
 	# posts are manned at all (defend: the crew holds the place), set up once the guards are posted.
 	e.obj = Objective.make(kind, e)
@@ -213,8 +227,16 @@ static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "
 			taken.append(v)
 			posts.append({"floor": v.z, "pos": Vector2i(v.x, v.y), "structure": target_sid, "zone": 1, "kind": "patrol"})
 	var n := mini(posts.size(), want)
+	var n_drones := 0
 	for i in n:
 		var tier: String = roster[i]
+		if tier == "drone":   # a Ground Drone on the post (CPR core p.213: Drone)
+			n_drones += 1
+			var dr := Drone.make(n_drones, String(e.doctrine.get("drone_weapon", "smg")))
+			dr.faction = e.post_faction
+			e._add(dr, Vector3i(posts[i].pos.x, posts[i].pos.y, posts[i].floor), OPFOR)
+			e.units[-1]["drone"] = true
+			continue
 		var g := World.npc(p_dice, e.post_faction, tier, i + 1, "", e._hardened_posts)
 		# HOUSE-RULE: a set piece's post can hand its guard a weapon the printed block lacks (roof snipers' rifles)
 		if posts[i].has("weapon"):
@@ -252,6 +274,8 @@ static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "
 	SceneEvent.apply(e, opts.get("scene_event"))   # the street around the gig: its crowd, gangs, patrols, callers
 	if bool(opts.get("street_life", true)):   # (off: performance comparisons, greybox --life=0)
 		StreetLife.place(e, cells[0])   # everyday life: vendors, queues, walkers, patrons
+	if e.opposition:
+		e._fit_defences(target_sid, sec)   # the doctrine's turrets and cameras, before the turrets mount
 	Twist.arm(e, opts.get("twist"))   # a start twist (Trap Location) places its devices before the turrets mount
 	e._mount_turrets()
 	e._fit_ir_cameras()
@@ -1093,7 +1117,7 @@ func _hand_out_keycards() -> void:
 	for z in zones:
 		var best: Dictionary = {}
 		for g in units:
-			if g.team != OPFOR or given.has(g.id):
+			if g.team != OPFOR or given.has(g.id) or g.has("drone"):
 				continue
 			var l := m.label(g.pos.z, g.pos.x, g.pos.y)
 			var here: bool = l >= 0 and m.rooms[l].structure == zones[z]
@@ -1158,7 +1182,7 @@ func _open_zone(z: int) -> int:
 ## a captive or a turret, once they're down (dead, out cold, Mortally Wounded), and still on the
 ## map. Once per body.
 func searchable(g: Dictionary) -> bool:
-	if g.has("turret") or g.get("civ", false) or g.get("captive", false) or g.get("searched", false):
+	if g.has("turret") or g.has("drone") or g.get("civ", false) or g.get("captive", false) or g.get("searched", false):
 		return false
 	if int(g.team) == CREW or int(g.team) == CAPTIVE:
 		return false
@@ -1898,6 +1922,47 @@ func _detonate(center: Vector3i, half: int, n_dice: int, by: int, total := 17) -
 
 # --- Placement ---------------------------------------------------------------------------
 
+## Walkable squares of structure `sid` on every storey (Security.site_roster sizes the posts by it).
+func target_area(sid: int) -> int:
+	var n := 0
+	for f in m.floors:
+		for y in m.h:
+			for x in m.w:
+				var l := m.label(f, x, y)
+				if l >= 0 and int(m.rooms[l].structure) == sid and m.walkable(f, Vector2i(x, y)):
+					n += 1
+	return n
+
+
+## The doctrine's fixed defences (opposition gigs; Security.defences by the 1-3 security level):
+## turrets in the target building's secure and staff rooms up to its count (the site's own count
+## toward it), extra cameras there, and the share of the site's cameras that work (a gang's are
+## mostly busted: switched off, `busted` on the device). Drawn from a map-seeded Dice of their own.
+## Added like Trap Location's (Twist._devices): before the turrets mount, off the NET.
+func _fit_defences(target_sid: int, sec: int) -> void:
+	var df := Security.defences(doctrine, sec)
+	var dz := Dice.new(absi(int(m.seed_value) * 613 + 4099) % 2147483000 + 1)
+	var inside := func(r: Dictionary) -> bool: return int(r.get("structure", -2)) == target_sid and int(r.get("floor", -1)) >= 0 \
+		and int(r.get("cells", 0)) >= 6 and not r.get("outdoor", false) and String(r.get("kind", "")) != "roof" and String(r.get("kind", "")) != "corridor"
+	var rooms: Array = m.rooms.filter(func(r): return inside.call(r) and int(r.zone) >= TacMap.Zone.STAFF)
+	if rooms.is_empty():
+		rooms = m.rooms.filter(func(r): return inside.call(r))
+	var have := m.devices.filter(func(d): return String(d.type) == "turret" and int(d.get("structure", -1)) == target_sid).size()
+	var weapon := String(SetPieces.structure_def(m.structures[target_sid]).get("turret_weapon", Turret.WEAPON)) if target_sid >= 0 else Turret.WEAPON
+	if not rooms.is_empty():
+		rooms.sort_custom(func(a, b): return int(a.zone) > int(b.zone) or (int(a.zone) == int(b.zone) and int(a.id) < int(b.id)))
+		for i in maxi(0, int(df.turrets) - have):
+			Furnish.add_device(m, dz, rooms[i % rooms.size()], "turret", "doctrine_turret", true, {"weapon": weapon, "doctrine": true})
+		for i in int(df.cameras_extra):
+			Furnish.add_device(m, dz, rooms[dz.d(rooms.size()) - 1], "camera", "doctrine_camera", true, {"doctrine": true})
+	var keep := float(df.cameras_keep)
+	if keep < 1.0:
+		for d in m.devices:
+			if String(d.type) == "camera" and dz.rng.randf() >= keep:
+				disabled_devices[int(d.id)] = true
+				d["busted"] = true
+
+
 ## The objective's square (the package, the mark, the captive, the machine): indoors in the target
 ## building's most secure zone, as far from the deploy zone as walking gets (upper floors count
 ## through the distance field), off guard posts and cover. `min_room`: only in a room (not a
@@ -2314,6 +2379,9 @@ func _post_guards() -> void:
 		if g.has("hold"):
 			g.facing = g.hold
 			continue
+		if g.has("walk_round") or g.has("follow"):   # a moving mark's walk and the bodyguards at their heels (Objective: assassinate)
+			g.facing = _facing_to(g.pos, (g.patrol as Array)[mini(1, (g.patrol as Array).size() - 1)]) if g.has("walk_round") else Vector2(1, 0)
+			continue
 		var l := m.label(g.pos.z, g.pos.x, g.pos.y)
 		if l >= 0:   # face the middle of the room
 			var b: Rect2i = m.rooms[l].bounds
@@ -2321,7 +2389,9 @@ func _post_guards() -> void:
 			g.facing = to.normalized() if to.length() > 0.5 else dirs[dice.d(8) - 1]
 		else:
 			g.facing = dirs[dice.d(8) - 1]
-		if dice.d(10) <= 4 or g.get("outer", false) or g.get("roam", false):   # ~40% patrol; outer pairs and roamers (FreeForAll) always walk a beat
+		if opposition and not g.get("outer", false) and not g.get("roam", false) and not g.has("drone"):
+			_beat(g)   # the doctrine's beats and posts (Security.patrols)
+		elif dice.d(10) <= 4 or g.get("outer", false) or g.get("roam", false) or g.has("drone"):   # ~40% patrol; outer pairs, roamers (FreeForAll) and drones always walk a beat
 			var reach: Dictionary = _keys(func(): return nav.reachable(g.pos, 9, occupied(g)))
 			var far := []
 			for v in reach:
@@ -2334,10 +2404,47 @@ func _post_guards() -> void:
 			g.c.touching = true
 
 
+static func _facing_to(a: Vector3i, b: Vector3i) -> Vector2:
+	var d := Vector2(b.x - a.x, b.y - a.y)
+	return d.normalized() if d.length() > 0.1 else Vector2(1, 0)
+
+
+## The doctrine's patrols (Security.patrols, opposition gigs): a share of the posted guards walk a
+## beat of `stops` squares on their floor, each `gap` squares apart, within `reach` squares'
+## walking of their post (a round of the rooms, not a pace up and down); the rest stand their post
+## facing the room. Who walks is drawn from a map-seeded Dice of its own (the gig's dice untouched).
+func _beat(g: Dictionary) -> void:
+	var p := Security.patrols(doctrine)
+	var dz := Dice.new(absi(int(m.seed_value) * 31 + int(g.id) * 977 + 13) % 2147483000 + 1)
+	if dz.rng.randf() >= float(p.share):
+		return
+	var reach: Dictionary = _keys(func(): return nav.reachable(g.pos, int(p.reach), occupied(g)))
+	var far := []
+	for v in reach:
+		if v.z == g.pos.z and int(reach[v]) >= int(p.gap) and not (m.t(v.z, v.x, v.y) in [TacMap.T.DOOR, TacMap.T.STAIRS, TacMap.T.ELEVATOR]):
+			far.append(v)
+	far.sort()
+	var route: Array = [g.pos]
+	for i in 12:
+		if route.size() > int(p.stops) or far.is_empty():
+			break
+		var v: Vector3i = far[dz.d(far.size()) - 1]
+		if route.any(func(r): return Vector2(r.x - v.x, r.y - v.y).length() < float(p.gap)):
+			continue
+		route.append(v)
+	if route.size() >= 2:
+		g.patrol = route
+		g.patrol_i = 1
+
+
 ## Between crew turns, patrolling guards who haven't noticed anything walk up to 3 squares along
-## their route (and look where they're going), then look around.
+## their route (and look where they're going), then look around. A bodyguard (`follow`) keeps at
+## the heels of the one they guard.
 func patrol_step() -> void:
 	for g in units:
+		if is_guard(g) and not g.alerted and not g.c.dead and g.has("follow"):
+			_heel(g)
+			continue
 		if not is_guard(g) or g.alerted or g.c.dead or not g.has("patrol"):
 			continue
 		var goal: Vector3i = g.patrol[g.patrol_i]
@@ -2361,6 +2468,41 @@ func patrol_step() -> void:
 		g.pos = last
 		events.append({"type": "move", "unit": g.id, "path": path, "run": false, "patrol": true})
 	update_alerts()
+
+
+## A bodyguard walks after the one they guard (up to 4 squares, a square more than a patrol walk so
+## they catch up; stopping beside them).
+func _heel(g: Dictionary) -> void:
+	var lead_id := int(g.follow)
+	if lead_id < 0 or lead_id >= units.size() or units[lead_id].c.dead or units[lead_id].alerted:
+		g.erase("follow")
+		return
+	var lead: Dictionary = units[lead_id]
+	if lead.pos.z == g.pos.z and Vector2(lead.pos.x - g.pos.x, lead.pos.y - g.pos.y).length() < 1.5:
+		return
+	var taken := occupied(g)
+	var occ := taken.duplicate()
+	occ.erase(lead.pos)   # the way to them, not to a square beside them nobody has picked
+	for o in units:   # nor round the others at the same heels (a corridor in single file, not the long way)
+		if o != g and int(o.get("follow", -1)) == lead_id:
+			occ.erase(o.pos)
+	var p: Array[Vector3i] = _keys(func(): return nav.path(g.pos, lead.pos, occ))
+	if p.size() < 2:
+		return
+	var from: Vector3i = g.pos
+	var path: Array = [from]
+	for st in p.slice(0, mini(4, p.size() - 1)):   # a square more than the walk: catching up
+		if st.z != from.z or taken.has(st):
+			break
+		path.append(st)
+		if Vector2(lead.pos.x - st.x, lead.pos.y - st.y).length() < 1.5:
+			break
+	if path.size() < 2:
+		return
+	var last: Vector3i = path[-1]
+	g.facing = Vector2(last.x - from.x, last.y - from.y).normalized()
+	g.pos = last
+	events.append({"type": "move", "unit": g.id, "path": path, "run": false, "patrol": true})
 
 
 ## A guard who knows the crew is here calls it in: the incident (NC2045 p.7). The radio rouses the
@@ -2391,6 +2533,8 @@ func call_it_in(g: Dictionary, why := "") -> void:
 		_response = _plan_response(code)
 		backup_label = String(_response.label)
 		backup_in = SecurityCode.response_rounds(dice, SecurityCode.quick(code)) * slow
+		if opposition:   # the doctrine's readiness (a black site's quick reaction team, a gang's slow rally)
+			backup_in = maxi(1, int(round(backup_in * float(Security.defences(doctrine, 1).response_mult))))
 		msg += " %s in %d rounds." % [String(_response.label).capitalize(), backup_in]
 	else:
 		msg += " Nobody answers."

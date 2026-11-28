@@ -536,6 +536,7 @@ func _ready() -> void:
 			"objective": gig["objective"] = kv[1]
 			"complication": gig["complication"] = kv[1]   # force one: mook:2, lieutenant:1, mini_boss:4
 			"twist": gig["twist"] = kv[1]   # a plot twist (Twist): its id or d100 roll, @start | @alarm | @objective_done | @round<n>
+			"spot": gig["spot"] = kv[1]   # review renders: the objective's spot type (ObjectiveSpots: lobby, roof, vehicle, patrol, ...)
 			"clock": _dev_clock = kv[1]   # review renders: roll | empty | add | run (the detection clock on, then staged)
 			"fog": fog_on = kv[1] != "0"
 			"netview": net_view = kv[1] != "0"   # review renders: 0 shows the plain world while jacked in (the N key)
@@ -1088,6 +1089,11 @@ func new_gig() -> void:
 			eo["scene_event"] = ev
 			if SceneEvent.mood_of(ev) != "":   # the street brings its weather (a dust storm rolling in), as Campaign._start_gig does
 				o["mood"] = SceneEvent.mood_of(ev)
+	if not campaign_gig:   # a dev map draws its objective's spot and sizes its opposition as a campaign gig does
+		eo["spots"] = true
+		eo["opposition"] = true
+	if gig.has("spot"):
+		eo["spot"] = String(gig.spot)
 	if _dev_clock != "":   # review renders: the detection clock runs whatever the gig
 		eo["clocks"] = true
 	elif not campaign_gig:   # a dev map plays as a campaign gig would: the clock on a stealth gig
@@ -1186,6 +1192,10 @@ func new_gig() -> void:
 		elif _focus == "objective" and o_cell.x >= 0:   # review renders: the package, the machine
 			fc = Vector2(o_cell.x, o_cell.y)
 			view_floor = o_cell.z
+		elif _focus == "drone" and enc.units.any(func(x): return x.has("drone")):   # review renders: the first Ground Drone (Drone)
+			var dp: Vector3i = enc.units.filter(func(x): return x.has("drone"))[0].pos
+			fc = Vector2(dp.x, dp.y)
+			view_floor = dp.z
 		elif _focus == "civ":   # review renders: the bystander nearest the crew
 			var best := INF
 			for u in enc.units:
@@ -1397,6 +1407,11 @@ func _unit_node(u: Dictionary) -> CharModel:
 		n.skel.visible = false
 		if n.gun:
 			n.gun.visible = false
+	if u.has("drone"):   # a Ground Drone (Drone): a tracked body with a sensor dome and its gun, no person
+		n.skel.visible = false
+		if n.gun:
+			n.gun.visible = false
+		n.add_child(_drone_body())
 	decals[u.id] = _decal(Color("05d9e8"), 0.95, false, 0.0)
 	decals[u.id].visible = false   # owner: no glows under units; they blend into the scene
 	var blob := _decal(Color.BLACK, 0.75, false, 0.0, true)   # contact shadow
@@ -1411,6 +1426,47 @@ func _unit_node(u: Dictionary) -> CharModel:
 	n.set_meta("civ", bool(u.get("civ", false)))   # a bystander walks hands-free (CharModel civ_walk)
 	unit_nodes[u.id] = n
 	return n
+
+
+## A Ground Drone's body (CPR core p.213: tracked or wheeled, a camera and a gun): two tracks, a
+## low hull, a sensor dome with a red eye and a barrel, in the unit's local space (scaled with it).
+func _drone_body() -> Node3D:
+	var root := Node3D.new()
+	root.name = "drone"
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("3a3f46")
+	steel.metallic = 0.7
+	steel.roughness = 0.4
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("16181b")
+	dark.roughness = 0.8
+	var parts := [[Vector3(0.62, 0.16, 0.16), Vector3(0, 0.08, 0.2), dark], [Vector3(0.62, 0.16, 0.16), Vector3(0, 0.08, -0.2), dark],
+		[Vector3(0.5, 0.14, 0.34), Vector3(0, 0.2, 0), steel], [Vector3(0.32, 0.05, 0.05), Vector3(0.3, 0.36, 0), dark]]
+	for pt in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = pt[0]
+		mi.mesh = bm
+		mi.position = pt[1]
+		mi.material_override = pt[2]
+		root.add_child(mi)
+	var dome := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.13
+	sm.height = 0.2
+	dome.mesh = sm
+	dome.position = Vector3(0.02, 0.34, 0)
+	dome.material_override = steel
+	root.add_child(dome)
+	var eye := MeshInstance3D.new()
+	var em := SphereMesh.new()
+	em.radius = 0.035
+	em.height = 0.07
+	eye.mesh = em
+	eye.position = Vector3(0.13, 0.36, 0)
+	eye.material_override = _unlit(Hud.RED, 1.0, 2.0)
+	root.add_child(eye)
+	return root
 
 
 func _apply_world_look() -> void:

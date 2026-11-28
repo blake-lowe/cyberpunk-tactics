@@ -27,7 +27,7 @@ func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 	if mode == "through":
 		e._add(c, _beside_crew(origin), Encounter.CREW)
 	else:
-		e._add(c, e.secure_cell(target_sid, origin, "captive"), Encounter.CAPTIVE)
+		e._add(c, place("captive", target_sid, origin), Encounter.CAPTIVE)
 		dest = e.extract_cells.keys()
 	var cu: Dictionary = e.units[-1]
 	cu["captive"] = true   # a ward: Encounter.is_hostage
