@@ -181,21 +181,32 @@ func test_the_opening_shot_shows_the_door() -> void:
 			var focus: Vector2 = op.focus
 			var d := float(op.dist)
 			assert_true(d >= 20.0, "never zooms in")
-			if d < CamFrame.MAX_DIST:
-				assert_true(CamFrame.fits(unit + Vector2(0.5, 0.5), focus, float(op.yaw), d, 16.0 / 9.0), "the crew in frame (yaw %d, door %s)" % [yaw, door])
-				assert_true(CamFrame.fits(door + Vector2(0.5, 0.5), focus, float(op.yaw), d, 16.0 / 9.0), "the door in frame (yaw %d, door %s)" % [yaw, door])
+			assert_true(d <= CamFrame.OPEN_MAX, "never a whole-map overview (yaw %d, door %s)" % [yaw, door])
+			assert_true(CamFrame.fits(unit + Vector2(0.5, 0.5), focus, float(op.yaw), d, 16.0 / 9.0), "the crew in frame (yaw %d, door %s)" % [yaw, door])
+			if CamFrame.fits(door + Vector2(0.5, 0.5), focus, float(op.yaw), d, 16.0 / 9.0):
+				continue
+			# too far to frame both (a far start): the door lies up the screen, the view leaning its way
+			assert_eq(d, CamFrame.OPEN_MAX, "zoomed out as far as the opening goes (yaw %d, door %s)" % [yaw, door])
+			assert_true(CamFrame.fwd(float(op.yaw)).dot((door - unit).normalized()) > 0.7, "the door up the screen (yaw %d, door %s)" % [yaw, door])
 	var near := CamFrame.opening(Vector2(10, 10), Vector2(14, 10), 0.0, 20.0, 16.0 / 9.0)
 	assert_eq(float(near.dist), 20.0, "a door across the street needs no zoom")
 	assert_eq(float(near.yaw), 0.0, "nor a turn")
 
 
+## The opening frames the crew and the door (playtest round 4); a start too far off to frame both
+## at OPEN_MAX (the badlands: variety review, a washed-out view of the whole map) frames the crew
+## with the door up the screen, its marker pointing the way.
 func test_every_scene_opening_fits_the_door() -> void:
 	for scene in ["lone_building", "street_block", "badlands", "warzone", "corp_campus", "shipyard"]:
 		var m := SceneGen.generate(4, scene, {"security": 1})
 		var dep: Dictionary = m.entrances.filter(func(x): return x.kind == "deploy")[0]
 		var door := m.main_entrance()
 		var op := CamFrame.opening(Vector2(dep.pos), Vector2(door.pos), 0.0, 20.0, 16.0 / 9.0)
-		assert_true(CamFrame.fits(Vector2(door.pos) + Vector2(0.5, 0.5), op.focus, float(op.yaw), op.dist, 16.0 / 9.0), "%s: the door is on screen" % scene)
+		assert_true(CamFrame.fits(Vector2(dep.pos) + Vector2(0.5, 0.5), op.focus, float(op.yaw), op.dist, 16.0 / 9.0), "%s: the crew is on screen" % scene)
+		if scene in ["lone_building", "street_block"]:
+			assert_true(CamFrame.fits(Vector2(door.pos) + Vector2(0.5, 0.5), op.focus, float(op.yaw), op.dist, 16.0 / 9.0), "%s: the door is on screen" % scene)
+		elif not CamFrame.fits(Vector2(door.pos) + Vector2(0.5, 0.5), op.focus, float(op.yaw), op.dist, 16.0 / 9.0):
+			assert_true(CamFrame.fwd(float(op.yaw)).dot((Vector2(door.pos) - Vector2(dep.pos)).normalized()) > 0.7, "%s: the door up the screen" % scene)
 
 
 # --- Put Out Fire (CPR core p.180) ------------------------------------------------------------

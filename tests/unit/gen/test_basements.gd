@@ -13,22 +13,25 @@ static var _cache: Dictionary = {}
 ## zones, playtest round 4) changed every map's params and the near scenes' deploy zones. Scenes built from DistrictGen are left out (other work tunes
 ## district profiles), as are the three set pieces that now dig down.
 const GOLDEN := {   # re-captured 2026-11-10: floor-plan pass (stair halls by plate size, two-square corridors, stacked skeleton)
-	"arcology/6/": "a40d85370063dd1a7e2e3304b787452468195e7ae123fd899c68e5975a6bb2e7",
+	# re-captured 2026-11-28 (w1 plots): every lone building is a new plot (PlotGen); near deploy zones name their
+	# way in (entry) and lone / megablock params carry exit_elsewhere, so those maps and the set pieces built on
+	# them changed (the megablock also gets pavement furniture); the far scenes (badlands, campus, rail yard, shipyard, undercity, main_port) did not
+	"arcology/6/": "71c3be1ee5ef224c0e2010fe2070337ff31765af3299b7f6b086c8dce98ea5e4",
 	"badlands/9/": "832cf984f2a5e2ef2861aa65b4fa0d211b542e458f6a8bce0e40f191b1886b08",
 	"corp_campus/12/": "06e60a23a0e79362706493048072dbcb81241f278951a9e7ddcd0a2f392d0842",
-	"lone_building/11/": "e818c7e558aaaa113cfc0cbfc1c8294c7d73b72c1819772b8d178c1f43d5c17b",
+	"lone_building/11/": "04f48613da7964eb6fb72d3450d230e4c24615ffaf3b6e4f31e2bdcead972984",
 	"lone_building/11/main_port": "e0054ffcbe8a8863fadb26e20b5cd44cd9881e4f7e9c4ed7a32353bd3a6cffa4",
-	"lone_building/11/norcal_potentilla": "0aa64f5415bd849959c26495c4a8af161d78c9e82c8d4cde880d3d5bdde86230",
-	"lone_building/11/trauma_team_tower": "bec30b79157b29c2eb5084539b341c963efbffc1276534470901c2740f709721",
-	"lone_building/11/ziggurat_hq": "3fb608f0969a4a1bfcbbe15d60e87316b8d96cf2f53ce3e7f05bebb9274c0742",
-	"lone_building/2024/": "9d562d350d86fdb5b94b86a39e6e06d527ab0f50f6fd0df81cd29902dfb5bf90",
-	"lone_building/2024/maxtac_hq": "e9d3271ee8dc9516defef198dfc416cac3301c215f7b36318be637a2d65bcf72",
-	"lone_building/2024/totentanz": "3c737be94e590890c976b785dcd5f08e5171b32d9d1020bf2e0c5718635fc0d0",   # re-captured: its near deploy zone sat beside the plaza camera access point (SceneGen.AP_CLEAR_M)
-	"lone_building/77031/the_estates": "64d1a5c0bce4f94de6d54a0ee3368957282dadb154ec483393fd114ce33ee5ce",
-	"megablock/5/": "cc3a518cf6d8f851b11765b2bc435ab61a07597b353827d0e98f161f4eda6c8b",
+	"lone_building/11/norcal_potentilla": "1ebf9843833d8ce60e42518a7f94f6d0a7665837972fbdef3103112a26ff43a7",
+	"lone_building/11/trauma_team_tower": "0640aa3ae23061175a2d8bd7d71c64a7bab0318b8e56550a7b17e4ea8e3c0674",
+	"lone_building/11/ziggurat_hq": "286ddbab4d2d689329533042326e38cbab9b0408c0bb03033fbaeb8cc4c36d19",
+	"lone_building/2024/": "37d3b59162a6b591e1a46eba64b3b080b1439ac799bdffcdd3f0e412cd830977",
+	"lone_building/2024/maxtac_hq": "94212427318b86437249403388f7bbdb99f36d0b49d012ea053f48b80b6c7139",
+	"lone_building/2024/totentanz": "07125efc367e2c82ac9d682a448654a393f0e7979092f0cf3ffe40a600a4de77",   # re-captured: its near deploy zone sat beside the plaza camera access point (SceneGen.AP_CLEAR_M)
+	"lone_building/77031/the_estates": "e97a2110928eb72e9a7a21557f9250867fc7c4dc95144b27a47ba099231caec3",
+	"megablock/5/": "7f2073ec3ce00044ec6722362e0c28df2f24df14bd046cc6e500f4fbc2584818",
 	"rail_yard/4/": "5043f7c4086b1ea0a8412cb22262e4d0590ff51f2004da1d44f5d8204bf0807d",
 	"shipyard/3/": "a420cbded62428c2349549f44ec6c5f46abd72b9d95f53acc1b563cfaa83a412",
-	"skirmish/7/": "c79522cf7167a2e2bb7b368298d6ab73077ebb6e39f6c3e3734b8050457422bd",
+	"skirmish/7/": "2184274ebbf4116096743de8f9c8d83b88fc13dd98968f91f0afec8ecd1c1d6d",
 	"undercity/8/": "20f725406e7ec7ffb15697b1a3398e1c5918ba9b7fe01d85d8b25cd3d0fc1e56",
 }
 

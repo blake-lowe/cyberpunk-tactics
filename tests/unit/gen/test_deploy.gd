@@ -44,15 +44,98 @@ func test_every_scene_says_near_or_far() -> void:
 		assert_true(String(p.get("deploy", "")) in ["near", "far"], "%s has a deploy setting" % id)
 
 
+## Walking squares from the deploy zone's first square to the way in it names (entry): the main
+## door (front), the target's nearest other street door (side) or its fire escape's foot.
+func _walk_to_way_in(m: TacMap) -> int:
+	var d := _deploy(m)
+	var entry := String(d.get("entry", "front"))
+	if entry == "front":
+		return _walk_to_door(m)
+	var tsid := -1
+	for st in m.structures:
+		if st.target:
+			tsid = int(st.id)
+	var goals := []
+	if entry == "side":
+		for e in m.entrances:
+			if e.kind == "door" and not e.main and int(e.get("structure", -2)) == tsid:
+				goals.append(Vector3i(e.pos.x, e.pos.y, m.street))
+	else:
+		for cn in m.connectors:
+			if String(cn.type) == "ladder" and int(cn.get("structure", -2)) == tsid:
+				goals.append(Vector3i(cn.a.x, cn.a.y, m.street))
+	if goals.is_empty():
+		return -1
+	var field: Dictionary = Nav.new(m).distance_field(goals, {}, 4000)
+	return int(field.get(Vector3i(d.pos.x, d.pos.y, m.street), -1))
+
+
 func test_near_scenes_start_across_the_street_from_the_door() -> void:
 	for scene in ["lone_building", "skirmish", "street_block", "megablock", "arcology"]:
 		for s in [3, 8, 21]:
 			var m := SceneGen.generate(s, scene, {"security": 2})
-			var label := "%s seed %d" % [scene, s]
+			var label := "%s seed %d (%s)" % [scene, s, _deploy(m).get("entry", "")]
 			_valid(m, label)
 			assert_true(bool(_deploy(m).get("near", false)), "%s: deployed near" % label)
-			var w := _walk_to_door(m)
-			assert_true(w >= 0 and w <= SceneGen.DEPLOY_NEAR[2] + 2, "%s: %d squares' walk to the door" % [label, w])
+			var w := _walk_to_way_in(m)
+			assert_true(w >= 0 and w <= SceneGen.DEPLOY_NEAR[2] + 2, "%s: %d squares' walk to the way in" % [label, w])
+
+
+## Several ways in (w1 plots): a lone building's crew starts across the street from the front door,
+## by a side or back door, or at the foot of the fire escape to the roof, which then has a way down.
+func test_lone_buildings_have_several_ways_in() -> void:
+	var seen := {}
+	for s in 40:
+		var m := SceneGen.generate(600 + s, "lone_building", {"security": 1 + s % 3, "site": ["clinic", "corp_office", "shop", "warehouse", "bar"][s % 5]})
+		var d := _deploy(m)
+		var entry := String(d.get("entry", ""))
+		seen[entry] = int(seen.get(entry, 0)) + 1
+		var label := "seed %d (%s)" % [600 + s, entry]
+		_valid(m, label)
+		var w := _walk_to_way_in(m)
+		var lim: int = SceneGen.DEPLOY_LADDER[2] if entry == "fire_escape" else SceneGen.DEPLOY_NEAR[2]
+		assert_true(w >= 0 and w <= lim + 2, "%s: %d squares' walk to the way in" % [label, w])
+		if entry == "fire_escape":   # the roof it climbs to has a hatch down into the building
+			var roof := -1
+			for st in m.structures:
+				if st.target:
+					roof = m.street + int(st.floors)
+			assert_true(m.verticals.any(func(v): return v.type == "stairs" and int(v.get("structure", -1)) == 0 and int(v.to_floor) == roof), "%s: stairs down from the roof" % label)
+	for k in ["front", "side", "fire_escape"]:
+		assert_true(int(seen.get(k, 0)) >= 3, "the %s way in comes up (%s)" % [k, seen])
+
+
+## The way out (SceneGen._exit_zone, GigSetup.apply_exit): on about half of lone buildings the
+## extraction is another street exit, a real walk from the deploy zone, with room for the crew.
+func test_extraction_is_sometimes_another_exit() -> void:
+	var moved := 0
+	var n := 0
+	var dice := Dice.new(5)
+	for s in 24:
+		var m := SceneGen.generate(700 + s, "lone_building", {"security": 1, "site": ["clinic", "club", "apartments"][s % 3]})
+		n += 1
+		var ex := SceneGen.extract_cells(m)
+		var dep := SceneGen.deploy_cells(m)
+		if ex == dep:
+			continue
+		moved += 1
+		var label := "seed %d" % (700 + s)
+		assert_eq(ex.size(), SceneGen.DEPLOY_SIZE, "%s: room for the crew at the exit" % label)
+		var field: Dictionary = Nav.new(m).distance_field([dep[0]], {}, 4000)
+		for v in ex:
+			assert_true(m.walkable(v.z, Vector2i(v.x, v.y)) and m.t(v.z, v.x, v.y) == TacMap.T.OUTSIDE, "%s: %s open ground" % [label, v])
+			assert_true(int(field.get(v, -1)) >= SceneGen.EXIT_MIN_WALK - 3, "%s: %s a walk from the start" % [label, v])
+		if moved <= 3:   # the Encounter's extraction zone follows (not an escort's: its client meets the crew at the start)
+			var crew: Array[Combatant] = [Recruit.generate(dice, "solo", "edgerunner", "Vex")]
+			var e := Encounter.setup(m, Dice.new(s), crew, "snatch")
+			GigSetup.apply_exit(e, m)
+			assert_eq(e.extract_cells.size(), ex.size(), "%s: the gig's extraction zone" % label)
+			assert_true(ex.all(func(v): return e.extract_cells.has(v)), "%s: is the exit" % label)
+			var crew2: Array[Combatant] = [Recruit.generate(dice, "solo", "edgerunner", "Vex")]
+			var e2 := Encounter.setup(m, Dice.new(s), crew2, "escort")
+			GigSetup.apply_exit(e2, m)
+			assert_true(dep.all(func(v): return e2.extract_cells.has(v)), "%s: an escort leaves the way it came" % label)
+	assert_true(moved * 4 >= n and moved * 4 <= n * 3, "about half the extractions move (%d of %d)" % [moved, n])
 
 
 func test_near_neighbourhood_and_set_piece() -> void:
@@ -74,7 +157,7 @@ func test_far_scenes_keep_the_long_approach() -> void:
 
 
 func test_the_caller_can_override_the_scene() -> void:
-	var near := SceneGen.generate(9, "lone_building", {"security": 1})
+	var near := SceneGen.generate(9, "lone_building", {"security": 1, "deploy": "near"})   # set: the front door
 	var far := SceneGen.generate(9, "lone_building", {"security": 1, "deploy": "far"})
 	assert_true(bool(_deploy(near).get("near", false)))
 	assert_false(bool(_deploy(far).get("near", false)))

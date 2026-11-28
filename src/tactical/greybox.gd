@@ -1115,6 +1115,7 @@ func new_gig() -> void:
 		if fid != "":
 			eo["faction"] = fid
 		enc = Encounter.setup(m, dice, crew, gig.get("objective", "data") as String, eo)
+		GigSetup.apply_exit(enc, m)   # as a campaign gig's (another street exit, sometimes)
 	view_floor = m.street   # the crew goes in at street level
 	_log_seen = 0
 	_alarm_seen = enc.alarm   # a gig that starts loud (a raid) has no alarm moment
@@ -2586,7 +2587,10 @@ func _place_camera() -> void:
 func _frame_unit(u: Dictionary, smooth := false) -> void:
 	var p := CamFrame.unit_focus(Vector2(u.pos.x, u.pos.y), cam_yaw, cam_dist)
 	var door := m.main_entrance()
-	if _last_cur == -1 and not door.is_empty():   # the opening shot: the crew and the way in
+	# the opening shot: the crew and the way in, when they start outside it (a crew already inside,
+	# holding a ship's hold, opens on themselves)
+	var ul := m.label(u.pos.z, u.pos.x, u.pos.y)
+	if _last_cur == -1 and not door.is_empty() and u.pos.z == m.street and (ul < 0 or bool(m.rooms[ul].get("outdoor", false))):
 		var vs := get_viewport().get_visible_rect().size
 		var op := CamFrame.opening(Vector2(u.pos.x, u.pos.y), Vector2(door.pos), cam_yaw, cam_dist, vs.x / maxf(vs.y, 1.0))
 		p = op.focus

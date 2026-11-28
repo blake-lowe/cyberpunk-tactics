@@ -4,16 +4,17 @@ extends TestCase
 ## stacked storey over storey off a corridor near the door, big plates get two-square corridors that
 ## stack, and no storey is cut off or left with one-square slivers.
 
-## [site, overrides]: lone buildings from a small walk-up to a big plate (shell = w - 3 by h - 3).
+## [site, overrides]: lone buildings from a small walk-up to a big plate (shell = w - 3 by h - 3:
+## a size set by the caller keeps the classic plot, PlotGen.plan).
 const CASES := [
 	["gang_hideout", {"w": 14, "h": 14, "floors": 2}],
 	["corp_office", {"w": 25, "h": 21, "floors": 3}],
 	["clinic", {"w": 24, "h": 22, "floors": 2}],
-	["corp_office", {"floors": 3}],
-	["warehouse", {"floors": 2}],
-	["apartments", {"floors": 3}],
+	["corp_office", {"w": 40, "h": 32, "floors": 3}],
+	["warehouse", {"w": 40, "h": 32, "floors": 2}],
+	["apartments", {"w": 40, "h": 32, "floors": 3}],
 	["club", {"w": 26, "h": 22, "floors": 2}],
-	["data_center", {"floors": 2}],
+	["data_center", {"w": 40, "h": 32, "floors": 2}],
 ]
 static var _cache: Array[TacMap] = []
 

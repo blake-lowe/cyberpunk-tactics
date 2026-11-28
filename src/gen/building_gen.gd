@@ -111,7 +111,8 @@ static func build(m: TacMap, dice: Dice, hints: Array, ctx: Dictionary) -> Dicti
 	_glass_fronts(m, first_id)
 	_room_kinds(m, sdef["zones"], first_id, root)
 	_terraces(m, hints, fps, floors, sid)
-	_roof(m, dice, hints, fps[floors - 1], floors, sid, int(st.base_zone), String(ctx.site), bool(p.get("roof_access", false)))
+	var escape := String(ctx.get("fire_escape", ""))   # a fire-escape start (PlotGen): the ladder, on that side if it can
+	_roof(m, dice, hints, fps[floors - 1], floors, sid, int(st.base_zone), String(ctx.site), bool(p.get("roof_access", false)) or escape != "", escape)
 	_windows(m, dice, fps, floors, float(sdef.get("windows", 0.5)), bool(sdef.get("armored_windows", false)), sdef.get("room_windows", []))
 	if not (sdef.get("room_windows", []) as Array).is_empty():
 		st["punched_windows"] = true   # the viewer draws its single-square windows as punched openings
@@ -916,8 +917,9 @@ static func _room_kinds(m: TacMap, zones: Dictionary, first: int, entrance_room:
 
 ## Roof level above the top floor: walkable ROOF over the whole footprint, reached by extending
 ## the stair shaft (roof hatch) and/or an external ladder / fire escape from the street. A roof
-## with no way up is left as plain structure (no room, no furniture).
-static func _roof(m: TacMap, dice: Dice, hints: Array, fp: Footprint, floors: int, sid: int, base_zone: int, site := "", force := false) -> void:
+## with no way up is left as plain structure (no room, no furniture). `escape`: a side (N/S/E/W)
+## that must get the fire escape (a crew that starts at its foot), or "" for the usual roll.
+static func _roof(m: TacMap, dice: Dice, hints: Array, fp: Footprint, floors: int, sid: int, base_zone: int, site := "", force := false, escape := "") -> void:
 	var shell := fp.shell
 	var rf := floors
 	if rf >= m.floors:
@@ -944,8 +946,10 @@ static func _roof(m: TacMap, dice: Dice, hints: Array, fp: Footprint, floors: in
 				if m.t(0, base.x + d.x, base.y + d.y) == TacMap.T.DOOR:
 					near_door = true
 			if not near_door and m.t(0, cnd.pos.x, cnd.pos.y) == TacMap.T.WALL:
-				ladder_spots.append([base, cnd.pos])
-	if not ladder_spots.is_empty() and (not access or dice.rng.randf() < 0.7):
+				ladder_spots.append([base, cnd.pos, side])
+	if escape != "" and ladder_spots.any(func(sp): return sp[2] == escape):
+		ladder_spots = ladder_spots.filter(func(sp): return sp[2] == escape)
+	if not ladder_spots.is_empty() and (not access or dice.rng.randf() < 0.7 or escape != ""):
 		var spot: Array = ladder_spots[dice.rng.randi_range(0, ladder_spots.size() - 1)]
 		m.connectors.append({"type": "ladder", "a": Vector3i(spot[0].x, spot[0].y, 0), "b": Vector3i(spot[1].x, spot[1].y, rf), "structure": sid})
 		access = true
