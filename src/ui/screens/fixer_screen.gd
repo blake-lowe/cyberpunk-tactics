@@ -136,6 +136,14 @@ func _gig_card(i: int, ready: bool) -> PanelContainer:
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(mid)
 	mid.add_child(UiKit.body("★ " + String(OBJECTIVE_TEXT.get(Campaign.objective_for(g), "")), 15, Hud.TEXT))
+	if Campaign.hour_label(g) != "":   # when the job is (Campaign.offer_hour); the crew may put it off a day (reschedule)
+		var when := UiKit.hbox(10)
+		when.add_child(UiKit.label("WHEN  " + Campaign.hour_label(g), 13, Hud.CYAN))
+		if Campaign.can_reschedule(g):
+			when.add_child(UiKit.button(Campaign.reschedule_label(g), UiKit.NEUTRAL, func(): if camp.reschedule(i): _build.call_deferred(), true, 12, true))
+		mid.add_child(when)
+	if g.get("famous", false):
+		mid.add_child(UiKit.body("A famous place. The way in is lightly held, but its security still answers an alarm in full.", 14, Hud.GOLD))
 	if g.has("intel"):   # paid for in information: the Oracle asked ahead (Campaign.foresee)
 		var trouble := String(g.intel) == "trouble"
 		mid.add_child(UiKit.body("Intel: expect a complication" if trouble else "Intel: it should run clean", 14, Hud.RED if trouble else Hud.GREEN))

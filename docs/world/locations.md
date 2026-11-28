@@ -65,6 +65,116 @@ Restaurants, hotels, banks and schools have programmed sites of their own (M9 ph
 `restaurant`, `hotel`, `bank`, `school`, laid out room by room from an architectural brief). Types
 still without a generator of their own (civic, stadium, park, media, lab) borrow the nearest one.
 
+### Routes: each place gets its own kind of map (`locations.routes`)
+
+The type above is the place's building. Where it stands decides the map around it (owner, Wave 1
+"places get their own kind of map"): a bar is played as a few blocks of its district's streets, a
+clinic in the middle of its neighbourhood, a tenement as a megablock, a factory among the other
+plants of an industrial strip. Each type lists weighted routes; a place takes one of the routes
+that fit its district's neighbourhood profile (`only` / `except`: city.json district profiles),
+picked once by a stable hash of its id (World.location), so the same place always plays the same
+way. A route without `scene` is the type's own entry above (a lone building, or its scene or
+profile); `profile: "@district"` is the district's own profile; `site` replaces the building (omit
+it to keep the type's). Routes under `"*"` apply to every type not named in their `except_types`.
+
+The reading of NC2045 behind them (HOUSE-RULE mapping; the book gives each place a box and a
+paragraph, not a map):
+- Bars, restaurants, shops, gun and chop shops sit on busy streets of their district
+  (`street_block`, the district's own profile: Kabuki's market streets, Watson's tenements, the
+  Combat Zone's squats); clubs and casinos are destinations in their own right, so they are more
+  often played alone.
+- Clinics and police stations are neighbourhood fixtures: in the corporate and executive
+  districts the Corporate Center's offices round them, elsewhere mixed residential streets, and in
+  the Combat Zones (NC2045's "Combat Zone" districts: New Westbrook, Old Japantown, Old Combat
+  Zone, Rancho Coronado, South Night City) the Combat Zone's own streets.
+- Housing is mostly the megabuildings and tenement towers NC2045 fills the residential districts
+  with (`megablock`); conapt blocks still play alone.
+- Factories, warehouses and utilities stand among the other plants of an industrial strip
+  (`industrial`).
+- Ruins: the Combat Zones' wrecks are Combat Zone streets, sometimes with the fighting still on
+  (`warzone`); the Hot Zone's are its own ruins (`hot_zone`).
+- Pacifica Playground's places stand in Pacifica's streets (`pacifica`).
+- Villas are whole enclaves in NC2045 (Charter Hill's identical rows, Downtown's walled Acacia Way,
+  Old Japantown's fenced Kakoi-chō): they stand among the other houses (`executive_zone`).
+- Corporate HQs in the better districts sometimes play their public atrium (`arcology`).
+
+```world locations.routes
+{
+	"bar": [{"w": 1}, {"w": 2, "scene": "street_block", "profile": "@district"}],
+	"restaurant": [{"w": 1}, {"w": 2, "scene": "street_block", "profile": "@district"}],
+	"shop": [{"w": 1}, {"w": 2, "scene": "street_block", "profile": "@district"}],
+	"gun_shop": [{"w": 1}, {"w": 2, "scene": "street_block", "profile": "@district"}],
+	"chop_shop": [{"w": 1}, {"w": 2, "scene": "street_block", "profile": "@district"}],
+	"club": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"casino": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"venue": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"cube_hotel": [{"w": 1}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"market": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district", "except": ["market_streets"]}],
+	"medical": [{"w": 1},
+		{"w": 2, "scene": "neighborhood", "profile": "corporate_center", "only": ["corporate_center", "executive_zone"]},
+		{"w": 2, "scene": "neighborhood", "profile": "mixed_residential", "only": ["mixed_residential", "market_streets", "industrial"]},
+		{"w": 2, "scene": "neighborhood", "profile": "combat_zone", "only": ["combat_zone", "hot_zone"]}],
+	"police": [{"w": 1},
+		{"w": 2, "scene": "neighborhood", "profile": "corporate_center", "only": ["corporate_center", "executive_zone"]},
+		{"w": 2, "scene": "neighborhood", "profile": "mixed_residential", "only": ["mixed_residential", "market_streets", "industrial"]},
+		{"w": 2, "scene": "neighborhood", "profile": "combat_zone", "only": ["combat_zone", "hot_zone"]}],
+	"housing": [{"w": 1}, {"w": 3, "scene": "megablock"}],
+	"corp_office": [{"w": 2},
+		{"w": 1, "scene": "neighborhood", "profile": "corporate_center", "only": ["corporate_center", "executive_zone", "market_streets"]},
+		{"w": 1, "scene": "street_block", "profile": "@district", "only": ["mixed_residential", "industrial"]}],
+	"media": [{"w": 2}, {"w": 1, "scene": "neighborhood", "profile": "corporate_center", "only": ["corporate_center", "executive_zone", "market_streets", "mixed_residential"]}],
+	"civic": [{"w": 2}, {"w": 1, "scene": "neighborhood", "profile": "corporate_center", "only": ["corporate_center", "executive_zone", "market_streets", "mixed_residential"]}],
+	"corp_hq": [{"w": 3}, {"w": 1, "scene": "arcology", "only": ["corporate_center", "executive_zone", "market_streets", "mixed_residential"]}],
+	"factory": [{"w": 1}, {"w": 2, "scene": "neighborhood", "profile": "industrial"}],
+	"warehouse": [{"w": 1}, {"w": 2, "scene": "neighborhood", "profile": "industrial"}],
+	"utility": [{"w": 1}, {"w": 2, "scene": "neighborhood", "profile": "industrial"}],
+	"ruin": [
+		{"w": 2, "scene": "neighborhood", "profile": "combat_zone", "except": ["hot_zone", "pacifica"]},
+		{"w": 1, "scene": "warzone", "except": ["hot_zone", "pacifica"]},
+		{"w": 3, "scene": "neighborhood", "profile": "hot_zone", "only": ["hot_zone"]},
+		{"w": 1, "scene": "neighborhood", "profile": "combat_zone", "only": ["hot_zone"]}],
+	"squat": [{"w": 1}, {"w": 2, "scene": "neighborhood", "profile": "@district", "only": ["combat_zone", "hot_zone"]}],
+	"gang_base": [{"w": 2},
+		{"w": 1, "scene": "neighborhood", "profile": "@district", "only": ["combat_zone", "hot_zone"]},
+		{"w": 1, "scene": "street_block", "profile": "@district", "only": ["market_streets", "mixed_residential", "industrial"]}],
+	"villa": [{"w": 1}, {"w": 3, "scene": "neighborhood", "profile": "executive_zone"}],
+	"church": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"school": [{"w": 2}, {"w": 1, "scene": "street_block", "profile": "@district"}],
+	"park": [{"w": 1, "scene": "street_block", "profile": "@district"}],
+	"stadium": [{"w": 1, "scene": "street_block", "profile": "@district"}],
+	"*": [{"w": 4, "scene": "neighborhood", "profile": "pacifica", "only": ["pacifica"],
+		"except_types": ["docks", "ship", "rail", "military", "megabuilding", "corp_hq", "outskirts_site", "farm", "utility"]}]
+}
+```
+
+### Pins: places whose own description calls for a particular map (`locations.pins`)
+
+A place listed here plays as its pin, not by its type's routes (World.location): the book's own
+words for it say what is around it.
+
+```world locations.pins
+{
+	"_doc": "{location id: {scene, site?, profile?, why}}: the map a place's NC2045 entry describes, over its type's routes.",
+	"old_combat_zone_15": {"scene": "undercity", "site": "gang_hideout", "why": "The Underground: a cavernous maintenance depot under the zone, fungus gardens (NC2045 p.172)."},
+	"old_japantown_23": {"scene": "undercity", "site": "gang_hideout", "why": "Tartarus: the mall above is wrecked, the stronghold is in the tunnels beneath (NC2045 p.135)."},
+	"rancho_coronado_6": {"scene": "undercity", "site": "gang_hideout", "why": "Digital Divinity Ruins: a hole in the ground leading underneath (NC2045 p.290)."},
+	"little_china_9": {"scene": "undercity", "site": "warehouse", "why": "Ling Po Imports Wreckage: crews digging under the crater (NC2045 p.101)."},
+	"reclamation_zone_14": {"scene": "undercity", "site": "shop", "why": "Reclamation Zone Station: the Underground Market below the platform (NC2045 p.163)."},
+	"executive_zone_substations": {"scene": "undercity", "site": "substation_booth", "why": "The substations for power, water and sewer: the way in is the maintenance side (NC2045 p.237)."},
+	"hot_zone_2": {"scene": "undercity", "site": "data_center", "why": "The Crater: tunnels into the buried sub-basements (NC2045 p.93)."},
+	"watson_development_24": {"scene": "undercity", "site": "bar", "why": "Red Oktober: a bar in a disused subway station (NC2045 p.194)."},
+	"kabuki_19": {"scene": "arcology", "site": "corp_hq", "why": "Segotari HQ: nine public floors of arcades and food court under the offices (NC2045 p.206)."},
+	"new_westbrook_15": {"scene": "arcology", "site": "corp_hq", "why": "Network 54 Plaza: a self-contained tower of offices, studios, restaurants, clinic and housing, public reception (NC2045 p.218)."},
+	"pacifica_playground_4": {"scene": "arcology", "site": "clinic", "why": "Dream Forest Development: a basement mall of shops, spas and rival sculpt clinics (NC2045 p.279)."},
+	"north_heywood_6": {"scene": "corp_campus", "why": "Dynalar Campus: a whole block of offices, labs and a plant (NC2045 p.250)."},
+	"university_district_3": {"scene": "corp_campus", "why": "Biotechnica Campus: office blocks and domes, guards with security canines (NC2045 p.107)."},
+	"new_westbrook_19": {"scene": "corp_campus", "why": "Rocklin Augmentics Campus: offices, workshops and hospital linked to the R&D centre (NC2045 p.219)."},
+	"old_japantown_20": {"scene": "corp_campus", "why": "Sanroo Complex: offices, a factory, a shipping yard and warehouses (NC2045 p.134)."},
+	"pacifica_playground_18": {"scene": "corp_campus", "why": "Tanson Group HQ: five domes, AA guns on the roofs (NC2045 p.282)."},
+	"executive_zone_8": {"scene": "rail_yard", "why": "Monorail Station: the members-only monorail's start point (NC2045 p.237)."}
+}
+```
+
 ## Registry
 
 ```world locations

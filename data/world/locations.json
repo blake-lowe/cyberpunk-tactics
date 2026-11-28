@@ -125,6 +125,507 @@
 			"site": "club"
 		}
 	},
+	"routes": {
+		"bar": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"restaurant": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"shop": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"gun_shop": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"chop_shop": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"club": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"casino": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"venue": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"cube_hotel": [
+			{
+				"w": 1
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"market": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district",
+				"except": [
+					"market_streets"
+				]
+			}
+		],
+		"medical": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "corporate_center",
+				"only": [
+					"corporate_center",
+					"executive_zone"
+				]
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "mixed_residential",
+				"only": [
+					"mixed_residential",
+					"market_streets",
+					"industrial"
+				]
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "combat_zone",
+				"only": [
+					"combat_zone",
+					"hot_zone"
+				]
+			}
+		],
+		"police": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "corporate_center",
+				"only": [
+					"corporate_center",
+					"executive_zone"
+				]
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "mixed_residential",
+				"only": [
+					"mixed_residential",
+					"market_streets",
+					"industrial"
+				]
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "combat_zone",
+				"only": [
+					"combat_zone",
+					"hot_zone"
+				]
+			}
+		],
+		"housing": [
+			{
+				"w": 1
+			},
+			{
+				"w": 3,
+				"scene": "megablock"
+			}
+		],
+		"corp_office": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "neighborhood",
+				"profile": "corporate_center",
+				"only": [
+					"corporate_center",
+					"executive_zone",
+					"market_streets"
+				]
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district",
+				"only": [
+					"mixed_residential",
+					"industrial"
+				]
+			}
+		],
+		"media": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "neighborhood",
+				"profile": "corporate_center",
+				"only": [
+					"corporate_center",
+					"executive_zone",
+					"market_streets",
+					"mixed_residential"
+				]
+			}
+		],
+		"civic": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "neighborhood",
+				"profile": "corporate_center",
+				"only": [
+					"corporate_center",
+					"executive_zone",
+					"market_streets",
+					"mixed_residential"
+				]
+			}
+		],
+		"corp_hq": [
+			{
+				"w": 3
+			},
+			{
+				"w": 1,
+				"scene": "arcology",
+				"only": [
+					"corporate_center",
+					"executive_zone",
+					"market_streets",
+					"mixed_residential"
+				]
+			}
+		],
+		"factory": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "industrial"
+			}
+		],
+		"warehouse": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "industrial"
+			}
+		],
+		"utility": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "industrial"
+			}
+		],
+		"ruin": [
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "combat_zone",
+				"except": [
+					"hot_zone",
+					"pacifica"
+				]
+			},
+			{
+				"w": 1,
+				"scene": "warzone",
+				"except": [
+					"hot_zone",
+					"pacifica"
+				]
+			},
+			{
+				"w": 3,
+				"scene": "neighborhood",
+				"profile": "hot_zone",
+				"only": [
+					"hot_zone"
+				]
+			},
+			{
+				"w": 1,
+				"scene": "neighborhood",
+				"profile": "combat_zone",
+				"only": [
+					"hot_zone"
+				]
+			}
+		],
+		"squat": [
+			{
+				"w": 1
+			},
+			{
+				"w": 2,
+				"scene": "neighborhood",
+				"profile": "@district",
+				"only": [
+					"combat_zone",
+					"hot_zone"
+				]
+			}
+		],
+		"gang_base": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "neighborhood",
+				"profile": "@district",
+				"only": [
+					"combat_zone",
+					"hot_zone"
+				]
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district",
+				"only": [
+					"market_streets",
+					"mixed_residential",
+					"industrial"
+				]
+			}
+		],
+		"villa": [
+			{
+				"w": 1
+			},
+			{
+				"w": 3,
+				"scene": "neighborhood",
+				"profile": "executive_zone"
+			}
+		],
+		"church": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"school": [
+			{
+				"w": 2
+			},
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"park": [
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"stadium": [
+			{
+				"w": 1,
+				"scene": "street_block",
+				"profile": "@district"
+			}
+		],
+		"*": [
+			{
+				"w": 4,
+				"scene": "neighborhood",
+				"profile": "pacifica",
+				"only": [
+					"pacifica"
+				],
+				"except_types": [
+					"docks",
+					"ship",
+					"rail",
+					"military",
+					"megabuilding",
+					"corp_hq",
+					"outskirts_site",
+					"farm",
+					"utility"
+				]
+			}
+		]
+	},
+	"pins": {
+		"_doc": "{location id: {scene, site?, profile?, why}}: the map a place's NC2045 entry describes, over its type's routes.",
+		"old_combat_zone_15": {
+			"scene": "undercity",
+			"site": "gang_hideout",
+			"why": "The Underground: a cavernous maintenance depot under the zone, fungus gardens (NC2045 p.172)."
+		},
+		"old_japantown_23": {
+			"scene": "undercity",
+			"site": "gang_hideout",
+			"why": "Tartarus: the mall above is wrecked, the stronghold is in the tunnels beneath (NC2045 p.135)."
+		},
+		"rancho_coronado_6": {
+			"scene": "undercity",
+			"site": "gang_hideout",
+			"why": "Digital Divinity Ruins: a hole in the ground leading underneath (NC2045 p.290)."
+		},
+		"little_china_9": {
+			"scene": "undercity",
+			"site": "warehouse",
+			"why": "Ling Po Imports Wreckage: crews digging under the crater (NC2045 p.101)."
+		},
+		"reclamation_zone_14": {
+			"scene": "undercity",
+			"site": "shop",
+			"why": "Reclamation Zone Station: the Underground Market below the platform (NC2045 p.163)."
+		},
+		"executive_zone_substations": {
+			"scene": "undercity",
+			"site": "substation_booth",
+			"why": "The substations for power, water and sewer: the way in is the maintenance side (NC2045 p.237)."
+		},
+		"hot_zone_2": {
+			"scene": "undercity",
+			"site": "data_center",
+			"why": "The Crater: tunnels into the buried sub-basements (NC2045 p.93)."
+		},
+		"watson_development_24": {
+			"scene": "undercity",
+			"site": "bar",
+			"why": "Red Oktober: a bar in a disused subway station (NC2045 p.194)."
+		},
+		"kabuki_19": {
+			"scene": "arcology",
+			"site": "corp_hq",
+			"why": "Segotari HQ: nine public floors of arcades and food court under the offices (NC2045 p.206)."
+		},
+		"new_westbrook_15": {
+			"scene": "arcology",
+			"site": "corp_hq",
+			"why": "Network 54 Plaza: a self-contained tower of offices, studios, restaurants, clinic and housing, public reception (NC2045 p.218)."
+		},
+		"pacifica_playground_4": {
+			"scene": "arcology",
+			"site": "clinic",
+			"why": "Dream Forest Development: a basement mall of shops, spas and rival sculpt clinics (NC2045 p.279)."
+		},
+		"north_heywood_6": {
+			"scene": "corp_campus",
+			"why": "Dynalar Campus: a whole block of offices, labs and a plant (NC2045 p.250)."
+		},
+		"university_district_3": {
+			"scene": "corp_campus",
+			"why": "Biotechnica Campus: office blocks and domes, guards with security canines (NC2045 p.107)."
+		},
+		"new_westbrook_19": {
+			"scene": "corp_campus",
+			"why": "Rocklin Augmentics Campus: offices, workshops and hospital linked to the R&D centre (NC2045 p.219)."
+		},
+		"old_japantown_20": {
+			"scene": "corp_campus",
+			"why": "Sanroo Complex: offices, a factory, a shipping yard and warehouses (NC2045 p.134)."
+		},
+		"pacifica_playground_18": {
+			"scene": "corp_campus",
+			"why": "Tanson Group HQ: five domes, AA guns on the roofs (NC2045 p.282)."
+		},
+		"executive_zone_8": {
+			"scene": "rail_yard",
+			"why": "Monorail Station: the members-only monorail's start point (NC2045 p.237)."
+		}
+	},
 	"_doc": "Named Night City locations (World.location / World.locations_for): owner faction, place (profile | site | scene), security range, gig kinds, cite. Generated from docs/world/locations.md.",
 	"locations": {
 		"charter_hill_1": {

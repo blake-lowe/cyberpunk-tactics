@@ -144,6 +144,61 @@
 			"pay_mult": 2.0
 		}
 	],
+	"hours": {
+		"_why": "When an offer's job happens (Campaign.offer_hour). Single Player Mode splits the street into Day, Night and After Midnight (its Random Encounter tables, SPM p.77-84; the clock ranges are scene_events.json times); the book weighs none above the others, so each starts at 1. HOUSE-RULE leans: quiet jobs (data theft, plants, sabotage, snatches, rescues) favour the small hours, escorts and deliveries the day; nightlife places (bars, clubs, casinos, venues) the night, places that keep office hours the day. Within its time the hour is even, except the first hour of the day and of the night (Daylight dawn and dusk), which weigh edge: a job set for first light or for the hour the city lights up.",
+		"edge": 2.0,
+		"objective": {
+			"data": {"day": 0.6, "night": 1.1, "after_midnight": 1.5},
+			"plant": {"day": 0.7, "night": 1.1, "after_midnight": 1.4},
+			"sabotage": {"day": 0.6, "night": 1.1, "after_midnight": 1.5},
+			"snatch": {"day": 0.8, "night": 1.1, "after_midnight": 1.3},
+			"rescue": {"day": 0.8, "night": 1.1, "after_midnight": 1.3},
+			"eliminate": {"day": 0.8, "night": 1.3, "after_midnight": 1.0},
+			"assassinate": {"day": 1.0, "night": 1.2, "after_midnight": 0.9},
+			"escort": {"day": 1.5, "night": 1.0, "after_midnight": 0.6},
+			"deliver": {"day": 1.4, "night": 1.0, "after_midnight": 0.7},
+			"defend": {"day": 1.0, "night": 1.2, "after_midnight": 0.9},
+			"distraction": {"day": 1.2, "night": 1.2, "after_midnight": 0.7}
+		},
+		"type": {
+			"bar": {"day": 0.4, "night": 1.6, "after_midnight": 1.2},
+			"club": {"day": 0.3, "night": 1.6, "after_midnight": 1.4},
+			"casino": {"day": 0.5, "night": 1.5, "after_midnight": 1.2},
+			"venue": {"day": 0.6, "night": 1.6, "after_midnight": 0.9},
+			"attraction": {"day": 1.0, "night": 1.4, "after_midnight": 0.6},
+			"shop": {"day": 1.5, "night": 1.0, "after_midnight": 0.6},
+			"market": {"day": 1.6, "night": 1.1, "after_midnight": 0.4},
+			"restaurant": {"day": 1.4, "night": 1.2, "after_midnight": 0.5},
+			"school": {"day": 1.8, "night": 0.7, "after_midnight": 0.5},
+			"civic": {"day": 1.6, "night": 0.8, "after_midnight": 0.6},
+			"bank": {"day": 1.5, "night": 0.8, "after_midnight": 0.8},
+			"corp_office": {"day": 1.4, "night": 0.9, "after_midnight": 0.8},
+			"media": {"day": 1.3, "night": 1.0, "after_midnight": 0.8},
+			"medical": {"day": 1.2, "night": 1.0, "after_midnight": 0.9}
+		}
+	},
+	"clock": {
+		"_why": "HOUSE-RULE: how long a gig keeps the crew out. on_site: casing the place, the job and getting clear (the fight's own Rounds, 3 seconds each, CPR core p.126, are added); then the drive home (Travel, NC2045 p.18) and sleep before the next job. A crew may put a job off to another time of day at the cost of a day (Campaign.reschedule).",
+		"on_site": 60,
+		"sleep": 480
+	},
+	"famous": {
+		"_why": "HOUSE-RULE (owner, Wave 1: set pieces and famous places seen without Reputation 5): about once a week (every 6-8 days: every_days plus 1d(spread) - 1) the board carries one job at a famous place (a set piece, else a corp campus), in place of its last ordinary offer, whatever the crew's name. The place keeps its own Security Code as printed (NC2045 p.7): who answers an alarm, how fast and how hard is the book's. What scales is the posts: the job is set for a way in the place's guards don't cover in strength (a back gate, an outer wing, a shift change), so the guards on the posts are those of the security level the crew's best Reputation reaches (rep_for_security), never above the place's own. Pay is that level's times pay_mult.",
+		"every_days": 5,
+		"spread": 3,
+		"first_days": 3,
+		"pay_mult": 1.5,
+		"campus_weight": 1.0,
+		"setpiece_weight": 2.0
+	},
+	"recent": {
+		"_why": "HOUSE-RULE board variety: a place played in the last `keep` gigs weighs `place`; a district played in the last `districts` gigs `district` per time; the last gig's map type `scene`. A multi-kind place weighs 1/(kinds it hosts) for each kind, so one place hosting every kind is no likelier than any other (Campaign._pick_location).",
+		"keep": 6,
+		"place": 0.1,
+		"districts": 3,
+		"district": 0.5,
+		"scene": 0.5
+	},
 	"unique_rep": 3,
 	"tower": {"rep": 4, "chance_in": 4, "pay_mult": 1.5, "day_in": 3, "_why": "HOUSE-RULE (owner 2026-11-08: tower gigs are rare and gated to later progression, with a good mix of high-rise and ordinary gigs). Once the crew's best Reputation reaches rep (4: known all over the local area, CPR p.193), one board in chance_in carries one tower offer (Campaign._tower_offer), in place of its last ordinary offer. A tower job pays its level's rate times pay_mult (the ride up is part of the risk). One tower gig in day_in plays by day, the rest at night (owner, V1 verdicts 2026-11-09: some campaign tower gigs by day; night stays the campaign look), drawn from the gig's seed and kept on the gig as sky (Campaign.tower_sky)."}
 }

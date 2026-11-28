@@ -102,8 +102,14 @@ extends RefCounted
 ##     market packs up when it has all gone or at `closes`. A v21 market keeps its listings and
 ##     closing day; each item not a staple gets the average of its stock roll (NightMarket.mean_stock,
 ##     by list price: no dice in a migration), and it last traded on the save's day.
+## v23: board variety and the clock (owner, Wave 1). Board offers carry the `hour` their job is at
+##     (Campaign.offer_hour), and may be put off a day to another time (`rescheduled`,
+##     `offered_hour`); a v22 offer has no hour and, as before, starts when the crew gets there.
+##     The campaign keeps the gigs played last, `recent` ({location, district, scene}: the board
+##     weighs them down), which a v22 save starts without, and `famous_due`, the day the next
+##     famous-place offer is due: a week after the save's day (the migration rolls no dice).
 
-const CURRENT := 22
+const CURRENT := 23
 
 
 ## Upgrade `d` (a parsed save) to CURRENT. Returns {} for a save from a newer build, which this
@@ -136,6 +142,7 @@ static func migrate(d: Dictionary) -> Dictionary:
 			19: _v19_to_v20(d)
 			20: _v20_to_v21(d)
 			21: _v21_to_v22(d)
+			22: _v22_to_v23(d)
 		v += 1
 		d["version"] = v
 	return d
@@ -427,3 +434,10 @@ static func _v21_to_v22(d: Dictionary) -> void:
 				stock[key] = NightMarket.mean_stock(Items.price(key))
 	m["stock"] = stock
 	m["sold"] = int(d.get("day", m.get("opened", 1)))
+
+
+static func _v22_to_v23(d: Dictionary) -> void:
+	if not d.get("recent") is Array:
+		d["recent"] = []
+	if not d.has("famous_due"):
+		d["famous_due"] = int(d.get("day", 1)) + 7

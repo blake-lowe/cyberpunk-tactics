@@ -85,6 +85,11 @@ var intel := 0
 ## dearest item it covers), from (the fixer), day}. A treatment favour pays for one Med Bay
 ## Treatment (treat); a market favour for one Night Market item up to its cap (buy_cart). Saved.
 var favours: Array[Dictionary] = []
+## The gigs played last, oldest first ({location, district, scene}, at most gigs.json recent.keep):
+## the board weighs their places, districts and map types down (_pick_location). Saved.
+var recent: Array[Dictionary] = []
+## The day the next famous-place offer is due (_famous_offer: about once a week). Saved.
+var famous_due := 0
 
 
 ## The running campaign: the one in memory, else the save, else a new game.
@@ -107,6 +112,8 @@ static func new_game(p_seed: int) -> Campaign:
 	for i in c.crew.size():
 		c.crew[i].look_seed = i
 	c.update_market()   # first: a goods payment on the first board draws from what is on sale
+	var fm: Dictionary = RulesDB.gen("gigs.json").get("famous", {})
+	c.famous_due = c.day + int(fm.get("first_days", 3)) + c.dice.d(maxi(1, int(fm.get("spread", 3)))) - 1
 	c.refresh_board()
 	c.refresh_recruits()
 	c.say("Day 1. %s and %s are looking for work." % [c.crew[0].display_name, c.crew[1].display_name])
@@ -164,7 +171,9 @@ func refresh_board() -> void:
 	var used := {}
 	_fill_board(g, used)
 	_tower_offer(g, used)
+	_famous_offer(g, used)
 	_unique_offer(g, used)
+	_diversify(g, used)
 	foresee()
 
 
@@ -202,31 +211,67 @@ func _fill_board(g: Dictionary, used: Dictionary) -> void:
 	var have := board.filter(func(b): return not b.get("unique", false)).size()
 	var k := 0
 	for i in maxi(0, board_size() - have):
-		# Mission Builder step 2 first (SPM p.72): the mission type decides the kind of job, and the
-		# kind which places can host it; the other steps follow once the place is known.
-		var mt := MissionBuilder.roll_mission(dice)
-		var kind := MissionBuilder.kind_of(mt)
-		var sec := _roll_security(g, known)
-		var gig := _city_offer(g, kind, sec, known, used, mt)
+		var gig := _new_offer(g, known, used)
 		if gig.is_empty():
-			var others: Array = (g.templates as Array).filter(func(x): return String(x.kind) != kind)
-			for j in range(others.size() - 1, 0, -1):   # Fisher-Yates on the campaign's dice
-				var r := dice.rng.randi_range(0, j)
-				var tmp: Variant = others[j]
-				others[j] = others[r]
-				others[r] = tmp
-			for t2 in others:
-				gig = _city_offer(g, String(t2.kind), sec, known, used)   # its mission rolled among the kind's rows
-				if not gig.is_empty():
-					break
-		if gig.is_empty():
-			push_warning("refresh_board: no canon place for any job at security %d" % sec)
 			continue
 		while ids.has("%d-%d" % [day, k]):
 			k += 1
 		gig["id"] = "%d-%d" % [day, k]
 		ids[gig.id] = true
 		board.append(gig)
+
+
+## One ordinary offer: Mission Builder step 2 first (SPM p.72): the mission type decides the kind
+## of job, and the kind which places can host it; the other steps follow once the place is known.
+## When no place fits the kind at the rolled level or below, the other kinds are tried in a
+## shuffled order. Places whose map type is in `avoid` are passed over. {} if nothing fits.
+func _new_offer(g: Dictionary, known: int, used: Dictionary, avoid: Dictionary = {}) -> Dictionary:
+	var mt := MissionBuilder.roll_mission(dice)
+	var kind := MissionBuilder.kind_of(mt)
+	var sec := _roll_security(g, known)
+	var gig := _city_offer(g, kind, sec, known, used, mt, avoid)
+	if gig.is_empty():
+		var others: Array = (g.templates as Array).filter(func(x): return String(x.kind) != kind)
+		for j in range(others.size() - 1, 0, -1):   # Fisher-Yates on the campaign's dice
+			var r := dice.rng.randi_range(0, j)
+			var tmp: Variant = others[j]
+			others[j] = others[r]
+			others[r] = tmp
+		for t2 in others:
+			gig = _city_offer(g, String(t2.kind), sec, known, used, {}, avoid)   # its mission rolled among the kind's rows
+			if not gig.is_empty():
+				break
+	if gig.is_empty() and avoid.is_empty():
+		push_warning("refresh_board: no canon place for any job at security %d" % sec)
+	return gig
+
+
+## Every board offers at least two kinds of map (owner, Wave 1): when all its offers play the same
+## scene, its last ordinary offer is offered again somewhere that plays another (its id kept). A
+## board with no such place stays as it is.
+func _diversify(g: Dictionary, used: Dictionary) -> void:
+	var scenes := {}
+	for b in board:
+		scenes[played_scene(b)] = true
+	if scenes.size() >= 2 or board.is_empty():
+		return
+	for i in range(board.size() - 1, -1, -1):
+		var b: Dictionary = board[i]
+		if b.get("unique", false) or b.get("famous", false) or String(b.get("tower", "")) != "":
+			continue
+		var ng := _new_offer(g, best_reputation(), used, scenes)
+		if ng.is_empty():
+			return
+		used.erase(String(b.get("location", "")))
+		ng["id"] = String(b.get("id", "%d-d" % day))
+		board[i] = ng
+		return
+
+
+## The scene a gig is played as: its set piece's (SetPieces.scene_of), else its own.
+static func played_scene(gig: Dictionary) -> String:
+	var sp := String(gig.get("setpiece", ""))
+	return SetPieces.scene_of(sp) if sp != "" else String(gig.get("scene", ""))
 
 
 ## The security level for an offer: 1, or higher if the crew's best Reputation reaches it
@@ -242,11 +287,18 @@ func _roll_security(g: Dictionary, known: int) -> int:
 ## The place, target, fixer, level and rate are the board's; the Mission Builder (MissionBuilder)
 ## then adds the client, the mission (`mt` if given), the focus, the payment and the twist hook,
 ## and its mission type and framing make the title and the pitch.
-func _city_offer(g: Dictionary, kind: String, sec: int, known: int, used: Dictionary, mt: Dictionary = {}) -> Dictionary:
-	var lid := _pick_location(kind, sec, known, used)
+func _city_offer(g: Dictionary, kind: String, sec: int, known: int, used: Dictionary, mt: Dictionary = {}, avoid: Dictionary = {}) -> Dictionary:
+	var lid := _pick_location(kind, sec, known, used, avoid)
 	if lid == "":
 		return {}
 	used[lid] = true
+	return _offer_at(g, lid, kind, sec, known, mt)
+
+
+## The offer for a `kind` job at canon location `lid` (_city_offer, _famous_offer): its level is
+## `sec` within the place's own range, or `force_level` when one is given (a famous place's job,
+## whose rate is the level's times `pay_mult`).
+func _offer_at(g: Dictionary, lid: String, kind: String, sec: int, known: int, mt: Dictionary = {}, force_level := 0, pay_mult := 1.0) -> Dictionary:
 	var l := World.location(lid)
 	var did := String(l.get("district", ""))
 	var fid := _target_for(l, kind)
@@ -254,13 +306,15 @@ func _city_offer(g: Dictionary, kind: String, sec: int, known: int, used: Dictio
 	if rng.size() < 2:
 		rng = [sec, sec]
 	var level := clampi(sec, int(rng[0]), int(rng[1]))   # the place's own range (its code's intensity, if it guards the place)
+	if force_level > 0:
+		level = force_level
 	var fx := _pick_fixer(did, kind, known)
 	var hook := _hook_for(l, kind)
 	var where := String(World.district(did).get("name", did))
 	var gig := {"kind": kind, "fixer": String(fx.get("name", "A fixer")), "fixer_id": String(fx.get("id", "")),
 		"faction": fid, "location": lid, "district": did, "hook": hook,
-		"security": level, "pay": int(g.pay[str(level)]), "seed": dice.rng.randi_range(1, 99999)}
-	gig.merge(_place_at(lid))
+		"security": level, "pay": int(int(g.pay[str(level)]) * pay_mult), "seed": dice.rng.randi_range(1, 99999)}
+	gig.merge(_place_of(l))
 	gig["mood"] = gig_mood(int(gig.seed), did, String(gig.scene))   # its weather (Atmosphere, NCW odds)
 	gig.merge(codes_for(gig, did), true)
 	if not mt.is_empty():
@@ -271,7 +325,42 @@ func _city_offer(g: Dictionary, kind: String, sec: int, known: int, used: Dictio
 		pitch = (pitch + " " if pitch != "" else "") + hook.left(1).to_upper() + hook.substr(1)
 	gig["title"] = "%s: %s" % [String(gig.mission.get("label", kind.capitalize())), String(l.name)]
 	gig["blurb"] = "%s has work at %s (%s): %s" % [String(gig.fixer), String(l.name), where, pitch]
+	gig["hour"] = offer_hour(gig)
 	return gig
+
+
+## The hour an offer's job happens (gigs.json hours): one of Single Player Mode's three times of
+## day (Day, Night, After Midnight: SPM p.77-84, on scene_events.json's clock), weighed 1 each,
+## times the job's objective lean and its place type's lean (HOUSE-RULE), then an hour within it,
+## the first hour of the day and of the night (Daylight dawn, dusk) weighing `edge`.
+func offer_hour(gig: Dictionary) -> int:
+	var hd: Dictionary = RulesDB.gen("gigs.json").get("hours", {})
+	var ob: Dictionary = (hd.get("objective", {}) as Dictionary).get(objective_for(gig), {})
+	var ltype := String(World.locations().get(String(gig.get("location", "")), {}).get("type", ""))
+	var ty: Dictionary = (hd.get("type", {}) as Dictionary).get(ltype, {})
+	var times: Dictionary = SceneEvent.db().get("times", {})
+	var edge := float(hd.get("edge", 1.0))
+	var hours: Array = []
+	var ws: Array = []
+	for t in SceneEvent.TIMES:
+		var lh: Array = times.get(t, [0, 0])
+		var tw := float(ob.get(t, 1.0)) * float(ty.get(t, 1.0))
+		var hs: Array = range(int(lh[0]) / 60, int(lh[1]) / 60 + 1)
+		var es: Array = hs.map(func(h): return edge if Daylight.band(int(h)) in ["dawn", "dusk"] else 1.0)
+		var sum := 0.0
+		for e in es:
+			sum += float(e)
+		for j in hs.size():
+			hours.append(int(hs[j]))
+			ws.append(tw * float(es[j]) / maxf(sum, 0.001))
+	return int(hours[_weighted(ws)]) if not hours.is_empty() else 0
+
+
+## The hour of a tower gig whose sky is `sky` (tower_sky): by day 07-17, by night 19-05 (the tower
+## view is lit by its sky, so not at dawn or dusk).
+func tower_hour(sky: String) -> int:
+	var hs: Array = range(24).filter(func(h): return Daylight.band(int(h)) in (["day"] if sky == "day" else ["night", "after_midnight"]))
+	return int(hs[dice.d(hs.size()) - 1])
 
 
 ## Run the Mission Builder's steps on a placed offer (MissionBuilder.run) with the campaign's dice;
@@ -306,7 +395,11 @@ static func code_weight(code_n: int, known: int) -> float:
 ## A canon location for a `kind` job at security level `sec` (the highest level at or below it that
 ## has one), not already on the board: hooks naming the kind weigh 3, places whose `gigs` include
 ## it 1, times code_weight. "" if there is none.
-func _pick_location(kind: String, sec: int, known: int, used: Dictionary) -> String:
+## Each place's weight is divided by the number of kinds it hosts (kinds_at: a megabuilding that
+## borrows every kind is no likelier overall than a bar with one), and weighed down when the crew
+## played it, its district or its kind of map lately (recent_weight). Places whose map type is in
+## `avoid` (_diversify) are passed over.
+func _pick_location(kind: String, sec: int, known: int, used: Dictionary, avoid: Dictionary = {}) -> String:
 	var all := World.locations()
 	for lv in range(sec, 0, -1):
 		var ids: Array = []
@@ -324,18 +417,51 @@ func _pick_location(kind: String, sec: int, known: int, used: Dictionary) -> Str
 				w = 1.0
 			if w <= 0.0:
 				continue
-			var rng: Array = location_levels(World.location(String(id)))   # its 1-3 levels
-
+			var loc := World.location(String(id))
+			var rng: Array = location_levels(loc)   # its 1-3 levels
 			if rng.size() < 2 or lv < int(rng[0]) or lv > int(rng[1]):
+				continue
+			var scene := played_scene(_place_of(loc))
+			if avoid.has(scene):
 				continue
 			var code := SecurityCode.normalise(raw.get("security_code"))
 			if code.is_empty():
 				code = SecurityCode.normalise(World.district(String(raw.get("district", ""))).get("security_code"))
 			ids.append(id)
-			ws.append(w * code_weight(int(code.get("n", 5)), known))
+			ws.append(w / float(maxi(1, kinds_count(String(id), raw))) * code_weight(int(code.get("n", 5)), known)
+				* recent_weight(String(id), String(raw.get("district", "")), scene))
 		if not ids.is_empty():
 			return String(ids[_weighted(ws)])
 	return ""
+
+
+static var _kinds_cache := {}   ## location id → [its raw entry, kinds_at(raw).size()]
+
+## How many gig kinds location `id` hosts (kinds_at), cached per entry.
+static func kinds_count(id: String, raw: Dictionary) -> int:
+	var c: Variant = _kinds_cache.get(id)
+	if c is Array and is_same(c[0], raw):
+		return int(c[1])
+	var n := kinds_at(raw).size()
+	_kinds_cache[id] = [raw, n]
+	return n
+
+
+## HOUSE-RULE board variety (gigs.json recent): a place played in the last few gigs weighs a tenth,
+## a district played lately half for each time, the last gig's kind of map half.
+func recent_weight(lid: String, did: String, scene: String) -> float:
+	var rc: Dictionary = RulesDB.gen("gigs.json").get("recent", {})
+	var w := 1.0
+	var nd := int(rc.get("districts", 3))
+	for i in recent.size():
+		var r: Dictionary = recent[i]
+		if String(r.get("location", "")) == lid:
+			w *= float(rc.get("place", 0.1))
+		if i >= recent.size() - nd and did != "" and String(r.get("district", "")) == did:
+			w *= float(rc.get("district", 0.5))
+	if not recent.is_empty() and String(recent[-1].get("scene", "")) == scene:
+		w *= float(rc.get("scene", 0.5))
+	return w
 
 
 ## The gig kinds whose places and targets a `kind` job borrows (gigs.json hosts: the canon world
@@ -588,6 +714,7 @@ func _unique_offer(g: Dictionary, used: Dictionary = {}) -> void:
 	slots.merge(MissionBuilder.item_slots(gig.focus), true)
 	gig["title"] = _fill(_pick(_titles_for(t, String(slots.faction))), slots)
 	gig["blurb"] = "%s At %s (%s)." % [_fill(String(t.blurb), slots), String(l.name), district_name(gig)]
+	gig["hour"] = offer_hour(gig)
 	board.append(gig)
 
 
@@ -621,6 +748,74 @@ func _tower_offer(g: Dictionary, used: Dictionary) -> void:
 	else:
 		gig["id"] = "%d-t" % day
 	board.append(gig)
+
+
+## A famous place's job (gigs.json famous; owner, Wave 1: set pieces and corp campuses seen
+## without Reputation 5). HOUSE-RULE: once the day reaches famous_due (about a week after the last,
+## every_days + 1d spread - 1), the board carries one offer at a famous place (famous_places: a set
+## piece weighs setpiece_weight, a corp campus campus_weight), in place of its last ordinary offer.
+## The place keeps its own Security Code as printed (NC2045 p.7): who answers the alarm, how soon
+## and how hard is the book's. What scales is the posts: the job is set for a way in its guards
+## don't hold in strength, so its security level (the guards on the posts) is the highest the
+## crew's best Reputation reaches (rep_for_security), never above the place's own. Pay: that
+## level's times pay_mult. Marked `famous`.
+func _famous_offer(g: Dictionary, used: Dictionary) -> void:
+	var fm: Dictionary = g.get("famous", {})
+	if fm.is_empty() or day < famous_due:
+		return
+	famous_due = day + int(fm.get("every_days", 5)) + dice.d(maxi(1, int(fm.get("spread", 3))))
+	var ids: Array = famous_places().filter(func(id): return not used.has(id) and not famous_kinds(String(id)).is_empty())
+	var ws: Array = ids.map(func(id): return float(fm.get("setpiece_weight", 2.0)) if SetPieces.for_location(String(id)) != "" else float(fm.get("campus_weight", 1.0)))
+	if ids.is_empty():
+		return
+	var lid := String(ids[_weighted(ws)])
+	var kinds := famous_kinds(lid)
+	var kind := String(kinds[dice.d(kinds.size()) - 1])
+	var known := best_reputation()
+	var l := World.location(lid)
+	var rng: Array = location_levels(l, _target_for(l, kind))
+	var top := int(rng[1]) if rng.size() >= 2 else 3
+	var level := mini(crew_level(g, known), top)
+	var gig := _offer_at(g, lid, kind, level, known, {}, level, float(fm.get("pay_mult", 1.0)))
+	gig["famous"] = true
+	used[lid] = true
+	var ordinary: Array = board.filter(func(b): return not b.get("unique", false) and String(b.get("tower", "")) == "")
+	if ordinary.size() >= board_size():   # it takes the place of the last ordinary offer
+		var last: Dictionary = ordinary[-1]
+		gig["id"] = String(last.get("id", "%d-f" % day))
+		used.erase(String(last.get("location", "")))
+		board.erase(last)
+	else:
+		gig["id"] = "%d-f" % day
+	board.append(gig)
+
+
+## The gig kinds a famous-place job at `lid` can be: those the place offers (kinds_at) that can be
+## played there (place_fits).
+static func famous_kinds(lid: String) -> Array:
+	return kinds_at(World.location(lid)).filter(func(k): return OBJECTIVES.has(String(k)) and place_fits(lid, String(k)))
+
+
+## The highest security level (1-3) the crew's best Reputation `known` reaches (gigs.json
+## rep_for_security).
+static func crew_level(g: Dictionary, known: int) -> int:
+	for s in [3, 2]:
+		if known >= int(g.rep_for_security[str(s)]):
+			return s
+	return 1
+
+
+## The famous places a famous-place job can be at, in data order: every offered location with a
+## set piece (SetPieces) or played as a corp campus (World.location's scene).
+static func famous_places() -> Array:
+	var out: Array = []
+	for id in World.locations():
+		if not offered_at(String(id)):
+			continue
+		var l := World.location(String(id))
+		if String(l.get("setpiece", "")) != "" or String(l.get("scene", "")) == "corp_campus":
+			out.append(String(id))
+	return out
 
 
 ## Tower offers are open to this crew: its best Reputation reaches gigs.json tower.rep.
@@ -658,6 +853,7 @@ func tower_gig(g: Dictionary, lid: String, kind := "", bid := "sky") -> Dictiona
 		"seed": dice.rng.randi_range(1, 99999)}
 	gig.merge(tower_place(lid, bid))
 	gig["sky"] = tower_sky(int(gig.seed))
+	gig["hour"] = tower_hour(String(gig.sky))   # the clock agrees with the sky (Daylight)
 	gig["mood"] = tower_mood(int(gig.seed), did)
 	gig.merge(codes_for(gig, did), true)
 	build_mission(gig)
@@ -758,9 +954,13 @@ static func deed_level(gig: Dictionary, e: Encounter) -> int:
 ## Where a gig at canon location `lid` is played: {scene, profile, site, location}, plus its set
 ## piece (data/gen/setpieces.json) when the place has one: the famous places play as themselves.
 static func _place_at(lid: String) -> Dictionary:
-	var l := World.location(lid)
+	return _place_of(World.location(lid))
+
+
+## _place_at for a location already looked up (World.location).
+static func _place_of(l: Dictionary) -> Dictionary:
 	var out := {"scene": String(l.get("scene", "neighborhood" if l.has("profile") else "lone_building")),
-		"profile": String(l.get("profile", "")), "site": String(l.get("site", "")), "location": lid}
+		"profile": String(l.get("profile", "")), "site": String(l.get("site", "")), "location": String(l.get("id", ""))}
 	if String(l.get("setpiece", "")) != "":
 		out["setpiece"] = String(l.setpiece)
 	return out
@@ -854,9 +1054,13 @@ func _start_gig(gig: Dictionary) -> Dictionary:
 		return {}
 	active_gig = gig.duplicate(true)
 	var drive := travel_minutes(active_gig)   # NC2045 p.18: the drive out from the safehouse district
+	var wait := wait_minutes(active_gig, drive)   # an offer's job is at its own hour (offer_hour): the crew sets out to be there by then
 	if drive > 0:
 		active_gig["travel_minutes"] = drive
-		advance_minutes(drive)
+	if wait > 0:
+		active_gig["wait_minutes"] = wait
+	var day0 := day
+	advance_minutes(maxi(0, drive) + wait)
 	if not active_gig.has("hour"):   # the hour the crew gets there: the map is lit by it (Daylight), as the street is rolled for it
 		active_gig["hour"] = minutes / 60
 	if not active_gig.has("mood"):   # an offer from before the weather pass: its weather now (gig_mood)
@@ -874,10 +1078,74 @@ func _start_gig(gig: Dictionary) -> Dictionary:
 	if intel > 0 and active_gig.has("intel"):   # the intel was on this board: taking a job spends it
 		intel -= 1
 		say("The fixer's intel said it would %s." % ("run into trouble" if String(active_gig.intel) == "trouble" else "run clean"))
+	if wait >= 60:
+		say("The job is at %s%s." % [time_label(), " the next day" if day == day0 + 1 else (" in %d days" % (day - day0) if day > day0 + 1 else "")])
 	if drive > 0:
 		say("Drove %d minutes from %s to %s." % [drive,
 			String(World.district(safehouse_district).get("name", safehouse_district)), district_name(active_gig)])
 	return active_gig
+
+
+## Minutes the crew waits, besides the `drive`, to arrive at `gig`'s hour (an offer's own, offer_hour):
+## the next time the clock reaches it, a day later if the job was put off (reschedule). 0 for a
+## gig with no hour (a dev gig: it starts when the crew gets there).
+func wait_minutes(gig: Dictionary, drive: int) -> int:
+	if not gig.has("hour"):
+		return 0
+	var w := posmod(int(gig.hour) * 60 - (minutes + maxi(0, drive)), DAY_MINUTES)
+	if bool(gig.get("rescheduled", false)):
+		w += DAY_MINUTES
+	return w
+
+
+## Put board offer `index` off to the next of the book's times of day (Day → Night → After
+## Midnight → Day: SceneEvent.TIMES), at the cost of a day: the job happens at that time the day
+## after it would have (HOUSE-RULE, owner Wave 1: "wait for a better hour"). Its hour is that
+## time's middle (RESCHEDULE_HOURS); coming round to its own time again puts it back as offered,
+## at no cost. Tower jobs keep their sky (false). True if the offer changed.
+const RESCHEDULE_HOURS := {"day": 13, "night": 21, "after_midnight": 2}
+
+func reschedule(index: int) -> bool:
+	if index < 0 or index >= board.size():
+		return false
+	var g: Dictionary = board[index]
+	if not can_reschedule(g):
+		return false
+	var first := int(g.get("offered_hour", g.hour))
+	var cur := SceneEvent.time_of(int(g.hour) * 60)
+	var nxt: String = SceneEvent.TIMES[(SceneEvent.TIMES.find(cur) + 1) % SceneEvent.TIMES.size()]
+	if nxt == SceneEvent.time_of(first * 60):
+		g["hour"] = first
+		g.erase("offered_hour")
+		g.erase("rescheduled")
+	else:
+		g["offered_hour"] = first
+		g["hour"] = int(RESCHEDULE_HOURS[nxt])
+		g["rescheduled"] = true
+	return true
+
+
+## Can offer `g` be put off to another time (reschedule)? It has an hour and isn't a tower job.
+static func can_reschedule(g: Dictionary) -> bool:
+	return g.has("hour") and String(g.get("tower", "")) == ""
+
+
+## The board's button for putting offer `g` off (reschedule): "GO AT NIGHT (+1 DAY)", or "AS
+## OFFERED" when the next press puts it back.
+static func reschedule_label(g: Dictionary) -> String:
+	var cur := SceneEvent.time_of(int(g.get("hour", 0)) * 60)
+	var nxt: String = SceneEvent.TIMES[(SceneEvent.TIMES.find(cur) + 1) % SceneEvent.TIMES.size()]
+	if g.has("offered_hour") and nxt == SceneEvent.time_of(int(g.offered_hour) * 60):
+		return "AS OFFERED"
+	return "GO %s (+1 DAY)" % ("BY DAY" if nxt == "day" else ("AT NIGHT" if nxt == "night" else "AFTER MIDNIGHT"))
+
+
+## When an offer's job is, as the board shows it: "22:00 · NIGHT", "TOMORROW 02:00 · AFTER MIDNIGHT".
+static func hour_label(g: Dictionary) -> String:
+	if not g.has("hour"):
+		return ""
+	var b := Daylight.band(int(g.hour), String(g.get("sky", "")))
+	return "%s%02d:00 · %s" % ["+1 DAY · " if bool(g.get("rescheduled", false)) else "", int(g.hour), b.replace("_", " ").to_upper()]
 
 
 ## Minutes to drive from the safehouse district to `gig`'s district (Travel.drive_minutes; -1 for
@@ -963,10 +1231,30 @@ func resolve(e: Encounter) -> Dictionary:
 	debrief.assign(report.members)
 	active_gig = {}
 	gigs_done += 1
-	day += 1
+	_remember(gig)
+	advance_minutes(after_gig_minutes(gig, e.init.round_num if e.init != null else 0))
 	refresh_board()
 	update_market()
 	return report
+
+
+## HOUSE-RULE (gigs.json clock): the minutes a gig keeps the crew out after they get there: the time
+## on site (plus the fight's Rounds, 3 seconds each, CPR core p.126), the drive home (the drive
+## out's, Travel) and a night's sleep. Resolve moves the clock on by it.
+static func after_gig_minutes(gig: Dictionary, rounds: int) -> int:
+	var ck: Dictionary = RulesDB.gen("gigs.json").get("clock", {})
+	return int(ck.get("on_site", 60)) + ceili(maxi(0, rounds) * 3 / 60.0) + maxi(0, int(gig.get("travel_minutes", 0))) + int(ck.get("sleep", 480))
+
+
+## Keep a played gig on `recent` (gigs.json recent.keep of them): the board weighs its place, its
+## district and its kind of map down for the next few (recent_weight).
+func _remember(gig: Dictionary) -> void:
+	if gig.get("dev", false):
+		return
+	recent.append({"location": String(gig.get("location", "")), "district": String(gig.get("district", "")), "scene": played_scene(gig)})
+	var keep := int(RulesDB.gen("gigs.json").get("recent", {}).get("keep", 6))
+	while recent.size() > keep:
+		recent.remove_at(0)
 
 
 ## A Popup Shield that took hits gets a new Bulletproof Shield at the safehouse: the one in the arm
@@ -2087,7 +2375,8 @@ func to_dict() -> Dictionary:
 		"safehouse_district": safehouse_district, "crew": crew.map(func(c): return c.to_dict()),
 		"fallen": fallen, "board": board, "recruits": recruits.map(func(c): return c.to_dict()), "log": log.slice(-50),
 		"rng_state": str(dice.rng.state), "stash": stash, "market": market, "debrief": debrief, "gigs_done": gigs_done,
-		"dev_gigs": dev_gigs, "dev_cheats": dev_cheats, "last_custom": last_custom, "intel": intel, "favours": favours, "leads": leads}
+		"dev_gigs": dev_gigs, "dev_cheats": dev_cheats, "last_custom": last_custom, "intel": intel, "favours": favours, "leads": leads,
+		"recent": recent, "famous_due": famous_due}
 
 
 ## A campaign from a save dictionary, upgraded to the current format first (SaveMigrations).
@@ -2138,6 +2427,10 @@ static func from_dict(raw: Dictionary) -> Campaign:
 	for l in d.get("leads", []):
 		if l is Dictionary:
 			c.leads.append(_ints(l))   # the day found: an int again
+	for r in d.get("recent", []):
+		if r is Dictionary:
+			c.recent.append({"location": String(r.get("location", "")), "district": String(r.get("district", "")), "scene": String(r.get("scene", ""))})
+	c.famous_due = int(d.get("famous_due", c.day))
 	c.update_market()   # a save from before markets (v5) gets one now
 	if bool(d.get("refill_board", false)):   # v14 dropped its generic offers: canon ones take their places
 		c._fill_board(RulesDB.gen("gigs.json"), {})
