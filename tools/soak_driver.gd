@@ -30,7 +30,7 @@ var debug := false        ## every crew Move, for chasing a stuck crew
 var failures: Array[String] = []
 var trace: Array[String] = []
 var stats := {"gigs": 0, "won": 0, "fled": 0, "lost": 0, "rounds": 0, "turret_units": 0, "turret_shots": 0, "device_ops": 0,
-	"complications": 0, "utilities": 0, "neutral": 0, "peace_broken": 0, "setpieces": {}, "towers": {}, "sides": {}, "kinds": {}, "offers": {}, "looks": {},
+	"complications": 0, "utilities": 0, "neutral": 0, "peace_broken": 0, "setpieces": {}, "towers": {}, "sides": {}, "kinds": {}, "offers": {}, "looks": {}, "windows": {}, "stealth_only": {},
 	"hid": 0, "fled_units": 0, "searched": 0, "finds": {}, "leads": 0,
 	"offers_seen": 0, "offers_twisted": 0, "twists_armed": 0, "twists_sprung": {}, "clock_gigs": 0, "clock_empty": 0, "clock_rolls": 0,
 	"clock_reclaimed": 0, "clock_escalated": 0, "alarm_gigs": 0, "street_gigs": 0, "streets": {}, "civs": 0}
@@ -201,7 +201,8 @@ static func forced_offer(camp: Campaign, lid: String, kind := "", k := 0) -> Dic
 ## Take board offer `idx` and play it to its settling.
 func _play_gig(camp: Campaign, idx: int) -> void:
 	_ctx += " (%s)" % String(camp.board[idx].get("title", "?"))
-	var gig := camp.accept(idx)
+	var timed: bool = camp.board[idx].get("deadline") is Dictionary and stats.gigs % 2 == 0   # every other offer with a window is taken on the clock
+	var gig := camp.accept(idx, timed)
 	if gig.is_empty():
 		_fail("accept refused")
 		return
@@ -228,6 +229,18 @@ func _play_gig(camp: Campaign, idx: int) -> void:
 	trace.append(line + " · pay %d ip %d dead %d eb %d day %d" % [int(rep.pay), int(rep.ip), (rep.dead as Array).size(), camp.eb, camp.day])
 	if int(rep.pay) < 0 or int(rep.ip) < 0:
 		_fail("negative pay %d or IP %d" % [int(rep.pay), int(rep.ip)])
+	if e.blown and (bool(rep.won) or int(rep.pay) != 0):   # a stealth-only job the alarm blew (Encounter.blow)
+		_fail("a blown job paid %d (state %s)" % [int(rep.pay), e.state], "blown-paid")
+	if gig.has("stealth_only") and bool(gig.stealth_only) and not e.stealth_only:
+		_fail("a stealth-only offer played as an ordinary gig", "stealth-armed")
+	if timed and e.window_state == "":
+		_fail("a gig taken on the clock has no window", "window-armed")
+	if e.window_state == "missed" and rep.has("window_bonus"):
+		_fail("a missed window paid its bonus", "window-paid")
+	if timed:
+		_count("windows", e.window_state)
+	if e.stealth_only:
+		_count("stealth_only", "blown" if e.blown else e.state)
 	if not camp.active_gig.is_empty():
 		_fail("the gig is still active after it was settled")
 	for c in crew_before:

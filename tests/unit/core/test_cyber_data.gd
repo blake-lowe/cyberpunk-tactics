@@ -17,7 +17,7 @@ const IMPLEMENTED_FX := ["stat", "stat_cap", "skill", "initiative", "ignore_seri
 	"ignore_obscured", "perception_bonus", "immune", "radar_m", "motion_sense_m",
 	# phase 3: movement (Nav.climb_free, TurnState.run); phase 4: NET and
 	# downtime (NetRun.jack_block, Combatant.rest_heal)
-	"climb_free", "jump_free", "run_bonus_m", "netrun", "rest_heal_mult",
+	"climb_free", "jump_free", "run_bonus_m", "swim_free", "netrun", "rest_heal_mult",
 	# netrunning gear: the arm's Cyberdeck adds a deck slot (Deck.slots)
 	"deck_slots_bonus"]
 ## Every fx key the data may use: the implemented ones and those waiting for a system.
@@ -32,7 +32,7 @@ const BORGWARE := ["implanted_linear_frame_sigma", "implanted_linear_frame_beta"
 const PHASE2 := ["low_light_infrared_uv", "image_enhance", "amplified_hearing", "anti_dazzle", "level_damper", "nasal_filters",
 	"independent_air_supply", "radar_sonar_implant", "tactile_boost", "cyberaudio_suite"]
 ## Phase 3 (movement), with the Cyberleg that holds the feet; phase 4 (NET and downtime).
-const PHASE3 := ["grip_foot", "jump_booster", "skate_foot", "cyberleg"]
+const PHASE3 := ["grip_foot", "jump_booster", "skate_foot", "web_foot", "cyberleg"]
 const PHASE4 := ["interface_plugs", "enhanced_antibodies"]
 ## Netrunning gear: the Cyberdeck Cyberarm option (+1 deck slot, p.364).
 const DECKS := ["cyberdeck"]
@@ -96,6 +96,6 @@ func test_the_market_only_sells_chrome_that_plays() -> void:
 		assert_true(Cyber.modelled(id), "%s still plays once installed" % id)
 		assert_false(Cyber.sold(id), "%s: no Borgware card, so not sold" % id)
 		assert_false(NightMarket.matching({"kind": "cyberware"}).any(func(k): return Items.base_id(k) == id), "%s off the market" % id)
-	# Swimming isn't played (the Web Foot).
-	for id in ["biomonitor", "radar_detector", "microoptics", "artificial_shoulder_mount", "web_foot"]:
+	# Still waiting for their systems (the Web Foot plays now: flooded ground, Hazards).
+	for id in ["biomonitor", "radar_detector", "microoptics", "artificial_shoulder_mount"]:
 		assert_false(Cyber.modelled(id), "%s waits for its system" % id)

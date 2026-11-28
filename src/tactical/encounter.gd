@@ -111,6 +111,14 @@ var loot: Array[Dictionary] = []    ## what the crew found on bodies (CorpseLoot
 var login_codes := 0                ## NET login codes found on bodies: each opens one Password (firewall) on this site's NET without a roll (HOUSE-RULE)
 var spots := false                  ## the objective's spot is drawn by kind and site (ObjectiveSpots; opts.spots: campaign gigs, dev maps)
 var spot_force := ""                ## opts.spot: draw only this spot type (review renders, tests)
+## Mission shapes (HOUSE-RULE, owner Wave 2; gigs.json shapes): a stealth-only gig is `blown` the
+## moment the alarm goes up (blow): the job fails, and the crew still has to get out. A gig taken on
+## the clock runs its window (Clocks.add_window): window_state "" (none), "open", "met" (the job's
+## main part done inside it: the bonus is paid) or "missed" (the alarm, in force; no bonus).
+var stealth_only := false
+var blown := false
+var window_state := ""
+var _toxic_checks := {}             ## [unit id, round] → true: a toxic spill's Check made this Turn (Hazards)
 var opposition := false             ## the site's opposition scales with its size and security (Security.site_roster, doctrine patrols, turrets, drones; opts.opposition)
 
 
@@ -277,11 +285,15 @@ static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "
 	if e.opposition:
 		e._fit_defences(target_sid, sec)   # the doctrine's turrets and cameras, before the turrets mount
 	Twist.arm(e, opts.get("twist"))   # a start twist (Trap Location) places its devices before the turrets mount
+	e._clear_hazard_spawns()
 	e._mount_turrets()
 	e._fit_ir_cameras()
 	for line in SetPieces.briefs(String(p_map.params.get("setpiece", ""))):   # the place's house rules, for the briefing
 		e.say(line)
-	Clocks.start(e, opts.get("clocks", false))   # the detection clock on a stealth gig (SPM p.25): campaign gigs ask "auto"
+	e.stealth_only = bool(opts.get("stealth_only", false))
+	Clocks.start(e, true if e.stealth_only else opts.get("clocks", false))   # the detection clock on a stealth gig (SPM p.25): campaign gigs ask "auto"; a stealth-only gig always runs it
+	if int(opts.get("window", 0)) > 0:   # taken on the clock: the job's window (Clocks.add_window)
+		Clocks.add_window(e, int(opts.window))
 	e._mark_positions()
 	e.refresh_vision()
 	e.update_alerts()
@@ -371,14 +383,32 @@ func sight_penalty(viewer: Combatant, from: Vector3i, to: Vector3i, dark: bool) 
 	return (Smoke.PENALTY if dark or smoke.on_line(from, to) else 0) + Weather.sight_penalty(m, weather, from, to)
 
 
-## Smoke and the weather on an attack from `from` at `to`, `dist_m` away (a negative modifier): the
-## smoke's -4 for any attack with smoke on the line (the task is obscured, p.347), the weather's past
-## the first range band (Weather.ranged_penalty); none for an attacker with Low Light/Infrared/UV.
-## Darkness doesn't touch attacks here (as before: the gig's lights only matter to stealth).
+## Smoke and darkness on an attack from `from` at `to` (a negative modifier): -4 once when the task
+## is obscured (p.130-131 task modifiers; smoke p.347): smoke on the line, or the target standing in a
+## blackout (blacked_out: a building whose power is out, a dead floor, lights killed from the NET; the
+## Infrared Nightvision Scope's "penalties imposed on your firing at a target obscured to you by
+## darkness", p.343, are this one). None for an attacker with Low Light/Infrared/UV (p.360).
+## HOUSE-RULE: only a blackout counts for attacks; the night street and an ordinary unlit room keep
+## the city's glow (a lamp's reach still decides who's seen sneaking: spot_base).
 func obscured_mod(attacker: Combatant, from: Vector3i, to: Vector3i) -> int:
 	if attacker != null and attacker.sees_through_obscurement():
 		return 0
-	return -Smoke.PENALTY if smoke.on_line(from, to) else 0
+	return -Smoke.PENALTY if smoke.on_line(from, to) or blacked_out(to) else 0
+
+
+## Pitch dark: inside a building with the power out (the Utility Code's outage, a storm's), on a
+## storey with no power (TacMap.dark_floors, HazardGen) or in a room whose lights were killed from the
+## NET, with no light reaching the square. HOUSE-RULE: by day the windows let enough in above ground;
+## a basement is dark whatever the hour.
+func blacked_out(v: Vector3i) -> bool:
+	if lit.has(v) or not m.inb(v.x, v.y) or v.z < 0 or v.z >= m.floors:
+		return false
+	if v.z >= m.street and Daylight.factor(Daylight.of_map(m)) >= 1.0:
+		return false
+	var l := m.label(v.z, v.x, v.y)
+	if l < 0 or bool(m.rooms[l].get("outdoor", false)):
+		return false
+	return lights_out() or is_dark(v)
 
 
 ## The start of each Round: clouds whose minute is up clear; who moved is marked.
@@ -642,6 +672,8 @@ func end_turn() -> void:
 	# On fire (Hellhound p207, flamethrower p348): direct damage at the end of each Turn until an
 	# Action puts it out (put_out_fire, CPR core p.180). Spending the Action on anything else (a
 	# shot, a reload) doesn't: the old rule here did, so a burning shooter never burned.
+	if turn != null and not cur.is_empty() and not m.hazards.is_empty():
+		Hazards.end_of_turn(self, cur)   # ending the Turn in flames, a hot zone or fumes (p.180-181)
 	if turn != null and not cur.is_empty() and cur.c.burning > 0:
 		var b0: int = cur.c.wound_state()
 		cur.c.hp -= cur.c.burning
@@ -688,6 +720,13 @@ func _check_end() -> void:
 			and units.filter(func(u): return u.team == 0 and not is_hostage(u) and not u.c.dead and u.c.wake_in > 0).is_empty():
 		state = "lost"   # nobody on the crew can act or will wake up (the loop would otherwise spin)
 		return
+	if stealth_only and alarm >= 2 and not blown:
+		blow()
+	if blown:   # nothing left to win: the crew gets out (the extraction zone, or WITHDRAW there)
+		if _crew_out() or can_withdraw_all():
+			state = "fled"
+			say("The crew slips away. The job's blown.")
+		return
 	if not obj.extracting():
 		var r := obj.check_end()
 		if r == "won":
@@ -699,7 +738,24 @@ func _check_end() -> void:
 		say("The crew gets clear. The gig's complete.")
 	if state == "playing":   # the objective taken: the detection clock rolls, a twist may spring
 		Clocks.check_objective(self)
+		Clocks.check_window(self)
 		Twist.poll(self)
+
+
+## A stealth-only gig's alarm went up (HOUSE-RULE, owner Wave 2): the job is blown. Nothing the
+## crew does now wins it; they get out the way they came (the extraction zone) and are paid nothing.
+func blow() -> void:
+	if blown:
+		return
+	blown = true
+	say("The alarm's up. The job's blown: get out.")
+	events.append({"type": "blown", "unit": Clocks._anchor(self)})
+
+
+## Everyone on the crew still standing is in the extraction zone (a blown job: WITHDRAW's test).
+func can_withdraw_all() -> bool:
+	var up := units.filter(func(u): return u.team == 0 and not is_hostage(u) and u.c.can_act())
+	return not up.is_empty() and up.all(func(u): return extract_cells.has(u.pos))
 
 
 ## The job itself is done (Objective.check_end said "won"): it never ends the gig on the spot
@@ -2321,12 +2377,53 @@ func _compute_light() -> void:
 					lit[Vector3i(x, y, m.street)] = true
 
 
+## Nobody but the crew starts the gig standing in a harmful hazard (HazardGen keeps patches off posts,
+## but the crowd, objectives' people and arrivals are placed later): each moves to the nearest free
+## safe square on its floor (no dice).
+func _clear_hazard_spawns() -> void:
+	if m.hazards.is_empty():
+		return
+	for u in units:
+		if int(u.team) == CREW or u.c.dead or u.has("turret") or not m.hazard(u.pos) in Hazards.HARMFUL:
+			continue
+		var safe := safe_square_near(u.pos, occupied(u))
+		if safe.x >= 0:
+			u.pos = safe
+
+
+## The nearest walkable square on `v`'s floor with no harmful hazard, free of `occ` ((-1, -1, -1) none
+## within 12 squares' walk).
+func safe_square_near(v: Vector3i, occ: Dictionary) -> Vector3i:
+	var seen := {v: true}
+	var q: Array[Vector3i] = [v]
+	var i := 0
+	while i < q.size() and i < 4000:
+		var c: Vector3i = q[i]
+		i += 1
+		if c != v and not occ.has(c) and not m.hazard(c) in Hazards.HARMFUL:
+			return c
+		if absi(c.x - v.x) + absi(c.y - v.y) > 12:
+			continue
+		for d in Nav.DIRS8:
+			var n := Vector3i(c.x + d.x, c.y + d.y, c.z)
+			if not seen.has(n) and m.inb(n.x, n.y) and m.walkable(n.z, Vector2i(n.x, n.y)):
+				seen[n] = true
+				q.append(n)
+	return Vector3i(-1, -1, -1)
+
+
 ## A room whose lights were killed from the NET (NetDevices "lights").
+## Also every room on a storey with no power (TacMap.dark_floors, HazardGen).
 func is_dark(v: Vector3i) -> bool:
-	if dark_rooms.is_empty() or not m.inb(v.x, v.y):
+	if (dark_rooms.is_empty() and m.dark_floors.is_empty()) or not m.inb(v.x, v.y) or v.z < 0 or v.z >= m.floors:
 		return false
 	var l := m.label(v.z, v.x, v.y)
-	return l >= 0 and dark_rooms.has(l)
+	if l < 0:
+		return false
+	if dark_rooms.has(l):
+		return true
+	var r: Dictionary = m.rooms[l]
+	return not bool(r.get("outdoor", false)) and m.dark_floors.has(Vector2i(int(r.get("structure", -1)), v.z))
 
 
 ## Unalerted guards face somewhere sensible (into their room, or along the street) and some walk a
@@ -2451,7 +2548,9 @@ func patrol_step() -> void:
 		if g.pos == goal:
 			g.patrol_i = (int(g.patrol_i) + 1) % g.patrol.size()
 			goal = g.patrol[g.patrol_i]
+		nav.avoid = Hazards.avoid_for(self, g)   # a beat goes round the flames (Hazards)
 		var p: Array[Vector3i] = _keys(func(): return nav.path(g.pos, goal, occupied(g)))
+		nav.avoid = {}
 		if p.is_empty():
 			continue
 		var steps: Array = p.slice(0, mini(3, p.size()))
@@ -2832,11 +2931,29 @@ func _with_locks(callable: Callable) -> Variant:
 		nav.locked = sealed   # a door locked from the NET keeps them out too (NetDevices)
 	nav.climb_free = not cur.is_empty() and cur.c.climbs_free()
 	nav.jump_free = not cur.is_empty() and cur.c.jumps_free()
+	nav.swim_free = not cur.is_empty() and cur.c.swims_free()
+	nav.avoid = Hazards.avoid_for(self, cur) if _avoid_on else {}
 	var r: Variant = callable.call()
 	nav.locked = saved
 	nav.climb_free = false
 	nav.jump_free = false
+	nav.swim_free = false
+	nav.avoid = {}
 	return r
+
+
+## The path the active unit walks to `dest` within `reach` squares: round fire, radiation and fumes
+## when that still fits (Hazards.avoid_for), else the shortest. [] when there is none in reach.
+var _avoid_on := true
+
+
+func _hazard_path(dest: Vector3i, reach: int) -> Array[Vector3i]:
+	var p: Array[Vector3i] = _with_locks(func(): return nav.path(cur.pos, dest, _blocking(cur), reach))
+	if not p.is_empty() and not m.hazards.is_empty() and int(_with_locks(func(): return nav.cost_of(cur.pos, p))) > reach:
+		_avoid_on = false
+		p = _with_locks(func(): return nav.path(cur.pos, dest, _blocking(cur), reach))
+		_avoid_on = true
+	return p
 
 
 ## Paths for guards outside their own turn (patrols, posting): they have the keys.
@@ -2879,7 +2996,7 @@ func move_preview(dest: Vector3i, allow_run := true) -> Array[Vector3i]:
 	if state != "playing" or cur.is_empty() or turn == null or occupied(cur).has(dest) or dest == cur.pos:
 		return out
 	var reach: int = turn.squares_available() + (turn.run_squares() if allow_run and _can_run() else 0)
-	var p: Array[Vector3i] = _with_locks(func(): return nav.path(cur.pos, dest, _blocking(cur), reach))
+	var p: Array[Vector3i] = _hazard_path(dest, reach)
 	if p.is_empty():
 		return out
 	var cost: int = _with_locks(func(): return nav.cost_of(cur.pos, p))   # Grip Foot prices their climbs
@@ -2907,7 +3024,7 @@ func move_to(dest: Vector3i, allow_run := false) -> bool:
 	if occupied(cur).has(dest):
 		return false
 	var reach: int = turn.squares_available() + (turn.run_squares() if allow_run and turn.action_available else 0)
-	var p: Array[Vector3i] = _with_locks(func(): return nav.path(cur.pos, dest, _blocking(cur), reach))
+	var p: Array[Vector3i] = _hazard_path(dest, reach)
 	if p.is_empty():
 		return false
 	var cost: int = _with_locks(func(): return nav.cost_of(cur.pos, p))   # Grip Foot prices their climbs
@@ -2931,6 +3048,13 @@ func move_to(dest: Vector3i, allow_run := false) -> bool:
 	full.append_array(p)
 	events.append({"type": "move", "unit": cur.id, "path": full, "run": ran})
 	_drag(cur, full)   # whoever they hold comes along (p.177)
+	if not m.hazards.is_empty():   # what they walked into: flames, fumes, water (Hazards)
+		var mover := cur
+		for v in p:
+			Hazards.on_enter(self, mover, v)
+		var held := grapple_partner(mover)
+		if not held.is_empty() and mover.c.is_grappling():
+			Hazards.on_enter(self, held, held.pos)
 	if ran:
 		say("%s runs." % cur.c.display_name)
 	for v in p:
@@ -3366,38 +3490,160 @@ func choke() -> Dictionary:
 
 
 ## Throw (p.169, p.177): an Action; your BODY straight to their HP, the grapple ends and they land
-## Prone. RULES-UNVERIFIED (the book doesn't place them): in a free square beside you, as far from
-## where they stood as there is (over the shoulder), else where they stand.
-func throw_foe() -> Dictionary:
+## Prone. RULES-UNVERIFIED (the book doesn't place them): in a free square beside you. HOUSE-RULE
+## (Wave 2 hazards: the book has no knockback, so a Throw is the one way to put someone somewhere):
+## the thrower picks the square: `land` when given (it must be one of throw_squares), else the worst
+## for them: over an edge with a fall that hurts (fall, p.181), then into a hazard that hurts them
+## (Hazards), then as far from where they stood as there is (over the shoulder), else where they stand.
+func throw_foe(land := Vector3i(-1, -1, -1)) -> Dictionary:
 	var g: Grapple = cur.c.grapple
 	if g == null or g.holder != cur.c or not g.live():
 		return {"ok": false, "reason": "not holding anyone"}
+	var t := unit_of(g.held)
+	var opts := throw_squares(t)
+	if land.x >= 0 and not opts.has(land):
+		return {"ok": false, "reason": "can't throw them there"}
 	if not turn.use_action():
 		return {"ok": false, "reason": "no action left"}
-	var t := unit_of(g.held)
 	var wb: int = t.c.wound_state()
 	var from: Vector3i = t.pos
+	if land.x < 0:
+		land = from
+		var best := -INF
+		for v: Vector3i in opts:
+			var sc := float(opts[v])
+			if sc > best:
+				best = sc
+				land = v
+	var r := g.throw_down()
+	var over := m.inb(land.x, land.y) and m.t(land.z, land.x, land.y) == TacMap.T.VOID
+	if not over:
+		t.pos = land
+	events.append({"type": "grapple", "kind": "throw", "unit": cur.id, "target": t.id, "damage": r.damage, "from": from, "to": land,
+		"wound_before": wb, "wound_after": t.c.wound_state(), "dead": t.c.dead, "edge": over})
+	say("%s throws %s · %d to HP · PRONE" % [cur.c.display_name, t.c.display_name, r.damage])
+	if over:
+		fall(t, land, from)
+	elif not m.hazards.is_empty():
+		Hazards.on_enter(self, t, land)
+	_flatline_npcs()
+	update_alerts()
+	_check_end()
+	return {"ok": true, "damage": r.damage, "to": t.pos, "edge": over}
+
+
+## Where the active unit could throw `t` (the one it holds): {square: how bad it is for them}. Free
+## squares beside the thrower (scored by distance from where they stood, + 20 for a hazard that hurts
+## them) and open air beside the thrower over a drop (+ 40 when the fall would hurt: fall_metres).
+func throw_squares(t: Dictionary) -> Dictionary:
+	var out := {}
 	var occ := occupied(t)
-	var land := from
-	var far := -1.0
 	for dy in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			var v := Vector3i(cur.pos.x + dx, cur.pos.y + dy, cur.pos.z)
-			if v == cur.pos or occ.has(v) or not nav.open(v) or not adjacent(cur.pos, v):
+			if v == cur.pos or not adjacent(cur.pos, v) or occ.has(v) or not m.inb(v.x, v.y):
 				continue
-			var d := Vector2(v.x - from.x, v.y - from.y).length()
-			if d > far:
-				far = d
-				land = v
-	t.pos = land
-	var r := g.throw_down()
-	_flatline_npcs()
-	events.append({"type": "grapple", "kind": "throw", "unit": cur.id, "target": t.id, "damage": r.damage, "from": from, "to": land,
-		"wound_before": wb, "wound_after": t.c.wound_state(), "dead": t.c.dead})
-	say("%s throws %s · %d to HP · PRONE" % [cur.c.display_name, t.c.display_name, r.damage])
-	update_alerts()
-	_check_end()
-	return {"ok": true, "damage": r.damage, "to": land}
+			var d := Vector2(v.x - t.pos.x, v.y - t.pos.y).length()
+			if nav.open(v):
+				out[v] = d + (20.0 if Hazards.hurts(t.c, m.hazard(v)) else 0.0)
+			elif m.t(v.z, v.x, v.y) == TacMap.T.VOID and v.z > 0:
+				var fm := fall_metres(v)
+				if fm > 0.0:
+					out[v] = d + (40.0 if fm >= FALL_HURTS_M else 10.0)
+	return out
+
+
+# --- Falling (CPR core p.181) -----------------------------------------------------------------
+
+const STOREY_M := 3.2          ## a storey (greybox FH 1.6 squares of 2 m)
+const FALL_HURTS_M := 10.0     ## "Characters who fall 10 m/yds or more take 2d6 damage for every 10 m/yds" (p.181)
+const FALL_LEGS_M := 30.0      ## two Cyberlegs take no damage up to here (p.181)
+const FALL_DEAD_M := 100.0     ## HOUSE-RULE: "if you fell off a skyscraper ... you are dead" (p.181): a fall this far
+
+
+## How far someone stepping off at open-air square `v` falls (0 when there is nothing below to land
+## on): to the first floor below with ground under that square, else (a tower band: the street far
+## below) every storey down to the street.
+func fall_metres(v: Vector3i) -> float:
+	var g := fall_floor(v)
+	if g >= 0:
+		return (v.z - g) * STOREY_M
+	if m.is_tower():
+		return maxf(0.0, float(m.storey(v.z) - 1)) * STOREY_M
+	return 0.0
+
+
+## The floor someone falling at `v` lands on (-1 none on the map).
+func fall_floor(v: Vector3i) -> int:
+	for g in range(v.z - 1, -1, -1):
+		var tl := m.t(g, v.x, v.y)
+		if m.walkable_tile(tl) or tl == TacMap.T.WATER:
+			return g
+		if tl != TacMap.T.VOID:
+			return -1   # a wall or a closed shaft: nowhere to land
+	return -1
+
+
+## `u` goes over the edge at open-air square `at` (from `ledge`, where they stood). CPR core p.181:
+## with an edge or ledge right there they get one try to save themselves, DV15 Athletics: they hold on
+## and stay at the ledge. Otherwise they hit the ground below: a fall of 10 m or more is 2d6 damage
+## for every 10 m (soaked by body armor) and, unless a DV15 Athletics Check succeeds, the Broken Leg
+## Critical Injury; two Cyberlegs take neither up to 30 m. They land Prone. HOUSE-RULE: the fall is
+## over at once (the book's 40 m a Turn is longer than any drop on a map), and a fall past
+## FALL_DEAD_M (off a tower) is death. Returns {saved, metres, damage, broken_leg, dead}.
+func fall(u: Dictionary, at: Vector3i, ledge: Vector3i) -> Dictionary:
+	var out := {"saved": false, "metres": fall_metres(at), "damage": 0, "broken_leg": false, "dead": false}
+	var ath: int = u.c.skill_base("athletics") - u.c.action_penalty()
+	var save := Check.vs_dv(dice, ath, 15)
+	if save.success and not occupied(u).has(ledge):
+		out.saved = true
+		u.pos = ledge
+		say("%s catches the ledge." % u.c.display_name)
+		events.append({"type": "fall", "unit": u.id, "saved": true, "from": at, "to": ledge, "metres": out.metres})
+		return out
+	var g := fall_floor(at)
+	var land := Vector3i(at.x, at.y, g) if g >= 0 else ledge   # off a tower: gone into the smog (the body stays off the board's floors)
+	if g >= 0 and (occupied(u).has(land) or not m.walkable(land.z, Vector2i(land.x, land.y))):
+		var near := _free_near(land, occupied(u))
+		if near.x >= 0:
+			land = near
+	if g < 0:
+		u["fell"] = true
+	u.pos = land
+	u.c.prone = true
+	var mt := float(out.metres)
+	var legs: bool = u.c.cyber_ids().count("cyberleg") >= 2 and mt <= FALL_LEGS_M
+	if mt >= FALL_DEAD_M:
+		u.c.hp = mini(u.c.hp, -u.c.max_hp())
+		u.c.dead = true
+		out.dead = true
+	elif mt >= FALL_HURTS_M and not legs:
+		var n := int(mt / FALL_HURTS_M)
+		var r := {"damage": dice.roll(2 * n, 6), "location": "body", "crits": []}
+		Attack.apply_damage(dice, u.c, r, false, false, false, {"no_crit_injury": true})
+		out.damage = int(r.get("through", 0))
+		if not Check.vs_dv(dice, ath, 15).success and not u.c.has_injury("broken_leg"):
+			for e2 in RulesDB.crit_table("body").values():
+				if String(e2.id) == "broken_leg":
+					u.c.add_injury(e2, "body")
+					out.broken_leg = true
+	events.append({"type": "fall", "unit": u.id, "saved": false, "from": at, "to": land, "metres": mt, "damage": out.damage, "broken_leg": out.broken_leg, "dead": out.dead})
+	say("%s falls %d m%s%s." % [u.c.display_name, roundi(mt), (" · %d to HP" % out.damage) if int(out.damage) > 0 else "",
+		" · BROKEN LEG" if out.broken_leg else (" · DEAD" if out.dead else "")])
+	if not m.hazards.is_empty():
+		Hazards.on_enter(self, u, land)
+	return out
+
+
+## The nearest free walkable square to `v` on its floor ((-1, -1, -1) none within 6).
+func _free_near(v: Vector3i, occ: Dictionary) -> Vector3i:
+	for r in range(1, 7):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var n := Vector3i(v.x + dx, v.y + dy, v.z)
+				if maxi(absi(dx), absi(dy)) == r and m.inb(n.x, n.y) and m.walkable(n.z, Vector2i(n.x, n.y)) and not occ.has(n):
+					return n
+	return Vector3i(-1, -1, -1)
 
 
 ## Human Shield (p.169, p.184): an Action; the one you hold becomes cover against ranged attacks

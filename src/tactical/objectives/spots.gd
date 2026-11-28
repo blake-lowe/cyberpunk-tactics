@@ -185,8 +185,8 @@ static func candidates(e: Encounter, d: Dictionary, target_sid: int, origin: Vec
 		var v: Vector3i = cell
 		if int(field[v]) < min_walk or occ.has(v) or dev.has(v) or e.extract_cells.has(v):
 			continue
-		if not m.walkable(v.z, Vector2i(v.x, v.y)) or m.has_cover_at(v.z, Vector2i(v.x, v.y)):
-			continue
+		if not m.walkable(v.z, Vector2i(v.x, v.y)) or m.has_cover_at(v.z, Vector2i(v.x, v.y)) or m.hazard(v) in Hazards.HARMFUL:
+			continue   # never in the flames, a hot zone or a spill (Hazards)
 		var tile := m.t(v.z, v.x, v.y)
 		if tile in [TacMap.T.DOOR, TacMap.T.STAIRS, TacMap.T.ELEVATOR] or m.is_connector_end(v.z, Vector2i(v.x, v.y)):
 			continue

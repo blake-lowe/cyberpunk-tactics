@@ -997,6 +997,7 @@ func open_screen(id: String, crew_index := 0, report := {}) -> void:
 	s.navigate.connect(func(to: String): open_screen(to, s.sel))
 	if s is FixerScreen:
 		(s as FixerScreen).take_gig.connect(_take_gig)
+		(s as FixerScreen).take_timed.connect(func(i: int): _go(camp.accept(i, true)))
 		(s as FixerScreen).take_custom.connect(_take_custom)
 	_screen = s
 	hover = ""

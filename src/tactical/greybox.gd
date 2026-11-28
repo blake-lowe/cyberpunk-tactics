@@ -268,6 +268,7 @@ var _withdraw_ask := -10000    ## withdrawal needs a second press within 3 s
 var devices: DeviceView      ## meatspace devices with status lights
 var ambient: AmbientFx       ## scene ambience: embers, flames and smoke, steam, drips, light shafts
 var smoke_fx: SmokeFx        ## smoke grenades' clouds (Encounter.smoke)
+var hazard_fx: Array[HazardFx] = []   ## terrain hazards and dark floors, one per floor (HazardFx, on its floor's node)
 var _smoke_hold := -1        ## a smoke cloud whose grenade is still in the air (_anim_blast adds it on landing)
 var _dev_smoke := false      ## --smoke=1 (review renders): a smoke cloud between the crew and the nearest foe
 var _dev_radar := false      ## --radar=1 (review renders): a Radar/Sonar Implant and two foes only it finds
@@ -537,6 +538,8 @@ func _ready() -> void:
 			"complication": gig["complication"] = kv[1]   # force one: mook:2, lieutenant:1, mini_boss:4
 			"twist": gig["twist"] = kv[1]   # a plot twist (Twist): its id or d100 roll, @start | @alarm | @objective_done | @round<n>
 			"spot": gig["spot"] = kv[1]   # review renders: the objective's spot type (ObjectiveSpots: lobby, roof, vehicle, patrol, ...)
+			"stealth_only": gig["stealth_only"] = kv[1] != "0"   # review renders: a stealth-only gig (blown if the alarm goes up)
+			"window": gig["window"] = int(kv[1])   # review renders: a gig taken on the clock, its window this many rounds
 			"clock": _dev_clock = kv[1]   # review renders: roll | empty | add | run (the detection clock on, then staged)
 			"fog": fog_on = kv[1] != "0"
 			"netview": net_view = kv[1] != "0"   # review renders: 0 shows the plain world while jacked in (the N key)
@@ -589,6 +592,9 @@ func _ready() -> void:
 					continue
 				if kv[1] == "turret":   # the nearest turret in sight
 					_shot_hover = Vector2i(-3, -3)
+					continue
+				if kv[1] == "hazard":   # the hazard square nearest the active crew member (HazardFx's patches)
+					_shot_hover = Vector2i(-4, -4)
 					continue
 				if kv[1].begins_with("path:"):   # a move over stairs, a ladder or a jump (its trace)
 					_dev_path = kv[1].substr(5)
@@ -711,6 +717,15 @@ func _process(delta: float) -> void:
 			_demo_near()
 		if _frames == 2 and _dev_stairs != "":
 			_demo_stairs()
+		if _frames == 2 and _shot_hover.x == -4:  # --hover=hazard: the nearest hazard square on the floor in view
+			var hb := INF
+			for v: Vector3i in m.hazards:
+				var hd := Vector2(v.x - enc.cur.pos.x, v.y - enc.cur.pos.y).length() + absi(v.z - view_floor) * 1000.0
+				if hd < hb:
+					hb = hd
+					_shot_hover = Vector2i(v.x, v.y)
+			if _shot_hover.x < 0:
+				_shot_hover = Vector2i(-1, -1)
 		if _frames == 2 and _shot_hover.x <= -2:  # --hover=guard / turret: the nearest one in sight
 			var want_turret := _shot_hover.x == -3
 			var best := INF
@@ -1094,6 +1109,10 @@ func new_gig() -> void:
 		eo["opposition"] = true
 	if gig.has("spot"):
 		eo["spot"] = String(gig.spot)
+	if bool(gig.get("stealth_only", false)):   # review renders: --stealth_only=1
+		eo["stealth_only"] = true
+	if int(gig.get("window", 0)) > 0:   # review renders: --window=<rounds>
+		eo["window"] = int(gig.window)
 	if _dev_clock != "":   # review renders: the detection clock runs whatever the gig
 		eo["clocks"] = true
 	elif not campaign_gig:   # a dev map plays as a campaign gig would: the clock on a stealth gig
@@ -1239,6 +1258,25 @@ func new_gig() -> void:
 				if String(cv.kind) == _focus and int(cv.floor) == m.street:
 					fc = Vector2(cv.pos.x + 0.5, cv.pos.y + 0.5)
 					break
+		elif _focus.begins_with("hazard"):   # review renders: the biggest patch of a hazard ("hazard:fire"; any kind), else the first dark square
+			var want := _focus.get_slice(":", 1) if _focus.contains(":") else ""
+			var big := 0
+			for patch in HazardFx.patches(m):
+				if (want == "" or String(patch.kind) == want) and (patch.cells as Array).size() > big:
+					big = (patch.cells as Array).size()
+					var acc := Vector2.ZERO
+					for v: Vector3i in patch.cells:
+						acc += Vector2(v.x, v.y)
+					fc = acc / float(big)
+					view_floor = int(patch.floor)
+			if big == 0 and want in ["", "dark"]:
+				for f in m.floors:
+					for y in range(0, m.h, 2):
+						for x in range(0, m.w, 2):
+							if big == 0 and enc.blacked_out(Vector3i(x, y, f)):
+								big = 1
+								fc = Vector2(x, y)
+								view_floor = f
 		elif _focus == "gunfire" and _gunfire_at.x >= 0:   # review renders: where --gunfire's shots landed
 			fc = Vector2(_gunfire_at.x, _gunfire_at.y)
 		elif _focus == "center":
@@ -1323,6 +1361,8 @@ func _build_world() -> void:
 	for s in builder.surfaces():
 		floor_nodes[int(s.get_meta("floor", 0))].add_child(s)
 	var baked: Array = LightPlan.plan(m, m.seed_value) + LightPlan.fill(m, m.seed_value) + builder.emitters
+	baked = baked.filter(func(l): return not (l is Dictionary and (l as Dictionary).has("cell") and _view_dark(l.cell)))   # a dead floor, the power out: no lamps lit (Encounter.blacked_out)
+	baked += HazardFx.fire_lights(m)   # the fires' glow on the ground round them
 	var wl: Array = slk.get("window_light", [])   # by day (Daylight): lamps and signs outdoors drowned, the sky in through the windows
 	baked = Daylight.bake_lights(m, baked, float(slk.get("out_spill", 1.0)), float(slk.get("room_light", 1.0)))
 	if not wl.is_empty():
@@ -1343,6 +1383,12 @@ func _build_world() -> void:
 	ambient.build(m, SceneTheme.of(m).get("ambient", []), m.seed_value)
 	smoke_fx = SmokeFx.new()
 	world.add_child(smoke_fx)
+	hazard_fx.clear()
+	for f in mini(m.floors, floor_nodes.size()):   # floods, fires, hot zones, spills, dark rooms (HazardFx)
+		var hf := HazardFx.new()
+		floor_nodes[f].add_child(hf)
+		hf.build_floor(m, f, func(v: Vector3i) -> float: return _gy(v), func(v: Vector3i) -> bool: return enc.blacked_out(v))
+		hazard_fx.append(hf)
 	_build_weather()
 	if _life_on:
 		ambient.street(m, m.seed_value, String(enc.scene_event.get("sky", "")))   # everyday life: steam, litter, ads, hazards, sky traffic
@@ -5964,6 +6010,8 @@ func _event_handlers() -> Dictionary:
 			"spoof": _ev_spoof,
 			"stroll": _ev_stroll,
 			"chrome": _ev_chrome,
+			"fall": _ev_fall,
+			"ignite": _ev_ignite,
 		}
 	return _handlers
 
@@ -7067,6 +7115,58 @@ func _anim_backup(e: Dictionary) -> void:
 
 
 ## Damage that isn't an attack (Black ICE brain damage, strained injuries): a number and a flash.
+## A square the view shows pitch dark: a lamp there stays off (the light field's bake).
+func _view_dark(v: Variant) -> bool:
+	if not v is Vector3i:
+		return false
+	var c: Vector3i = v
+	if not m.inb(c.x, c.y) or c.z < 0 or c.z >= m.floors:
+		return false
+	var l := m.label(c.z, c.x, c.y)
+	return enc.is_dark(c) or (enc.lights_out() and l >= 0 and not bool(m.rooms[l].get("outdoor", false)))
+
+
+## Someone goes over an edge (Encounter.fall, p.181): they drop to where they land (or catch the
+## ledge), the damage and a broken leg floated over them.
+func _ev_fall(e: Dictionary) -> void:
+	var u: Dictionary = enc.units[e.unit]
+	if not unit_nodes.has(u.id):
+		return
+	var n: Node3D = unit_nodes[u.id]
+	var to: Vector3i = e.to
+	var land := Vector3(to.x + 0.5, _gy(to), to.y + 0.5)
+	if bool(e.get("saved", false)):
+		_float(u, "CAUGHT THE LEDGE", Hud.CYAN)
+		n.position = land
+		await get_tree().create_timer(0.4).timeout
+		return
+	if u.get("fell", false):   # off a tower: down into the smog and out of sight
+		land = Vector3(to.x + 0.5, _gy(to) - 30.0, to.y + 0.5)
+	var tw := create_tween()
+	tw.tween_property(n, "position", land, 0.35 if not u.get("fell", false) else 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await tw.finished
+	if u.get("fell", false):
+		n.visible = false
+	_snd("sfx_body_slam", land, 0.0)
+	_float(u, ("-%d FALL" % int(e.damage)) if int(e.get("damage", 0)) > 0 else "FELL %d M" % roundi(float(e.get("metres", 0.0))), Hud.RED)
+	if bool(e.get("broken_leg", false)):
+		_float(u, "BROKEN LEG", Color("ff8a3d"))
+	_hit_flash(n)
+	hud.hit_unit(u.id)
+	_hud_refresh()
+	if bool(e.get("dead", false)):
+		_die(u, n, Vector3.FORWARD, true)
+	await get_tree().create_timer(0.45).timeout
+
+
+## Someone walks into flames (Hazards): the callout over them; their burning shows on the HUD.
+func _ev_ignite(e: Dictionary) -> void:
+	var u: Dictionary = enc.units[e.unit]
+	if _seen(u.pos):
+		_float(u, "ON FIRE", Color("ff6b1a"))
+		_hud_refresh()
+
+
 func _anim_harm(e: Dictionary) -> void:
 	var u: Dictionary = enc.units[e.unit]
 	if not _seen(u.pos):
@@ -7809,6 +7909,14 @@ func _on_hover_changed() -> void:
 	_draw_watch(grid_node != null and grid_node.visible)
 
 
+## A hover card's line for a square's hazard, or its darkness (Hazards.tip).
+func _hazard_line(v: Vector3i) -> String:
+	var k := m.hazard(v)
+	if k != "":
+		return "[color=#ff8a24]%s[/color]" % Hazards.tip(k)
+	return "[color=#b4bec6]Pitch dark. -4 to spot or hit anyone standing here. Low light, infrared or UV optics see fine.[/color]"
+
+
 func _update_hover() -> void:
 	_aim = {}
 	hud.mode_pcts({})
@@ -7832,9 +7940,16 @@ func _update_hover() -> void:
 				warn = "\n[color=#ff3b4f]In sight of %d watcher%s on the way[/color]" % [ws.seen, "" if ws.seen == 1 else "s"]
 			elif ws.near:
 				warn = "\n[color=#ff8a24]Ends at the edge of a guard's sight[/color]"
+			var hz := Hazards.path_warning(m, p, enc.cur.c)
+			if hz != "":
+				warn += "\n[color=#ff8a24]%s[/color]" % hz
+			if m.hazard(hover) != "" or enc.blacked_out(hover):
+				warn += "\n" + _hazard_line(hover)
 			hud.tip("[code]%d / %d[/code] squares%s" % [enc._with_locks(func(): return enc.nav.cost_of(enc.cur.pos, p)), enc.turn.squares_available(), warn], mouse, "// MOVE", Hud.CYAN)
 		elif dash_opts.has(hover):
 			hud.tip("Uses your [b]Action[/b]", mouse, "// RUN", Color("ffb000"))
+		elif t.is_empty() and m.inb(hover.x, hover.y) and hover.z >= 0 and hover.z < m.floors and (m.hazard(hover) != "" or enc.blacked_out(hover)):
+			hud.tip(_hazard_line(hover), mouse, "// " + (Hazards.short(m.hazard(hover)) if m.hazard(hover) != "" else "DARK"), Color("ff8a24"))
 		elif _hover_bld >= 0 and _hover_bld != _focused() and t.is_empty() and not _aim_armed():   # H3: say what a left-click does here
 			hud.tip("Nothing to attack here", mouse, "// LEFT-CLICK  FOCUS FLOORS", Hud.CYAN)
 		else:
@@ -7862,7 +7977,7 @@ func _update_hover() -> void:
 		if p.blocker.x >= 0 and p.from != enc.cur.pos:
 			lines.append("[color=#05d9e8]Leaning out of cover[/color]")
 		if int(p.get("obscured", 0)) < 0:
-			lines.append("[color=#b4bec6]Through smoke: %d[/color]" % int(p.obscured))
+			lines.append("[color=#b4bec6]%s: %d[/color]" % ["In the dark" if enc.blacked_out(t.pos) else "Through smoke", int(p.obscured)])
 		if int(p.get("weather", 0)) < 0:
 			lines.append("[color=#b4bec6]Weather: %d[/color]" % int(p.weather))
 		if p.get("sees_through", false):

@@ -363,11 +363,11 @@ func test_chrome_up_is_deterministic_affordable_and_played() -> void:
 
 # --- On sale ----------------------------------------------------------------------------------------
 
-func test_movement_and_net_chrome_is_on_sale_and_swimming_isnt() -> void:
-	for id in ["grip_foot", "jump_booster", "skate_foot", "cyberleg", "interface_plugs", "enhanced_antibodies"]:
+func test_movement_and_net_chrome_is_on_sale_and_the_grapple_hand_isnt() -> void:
+	for id in ["grip_foot", "jump_booster", "skate_foot", "web_foot", "cyberleg", "interface_plugs", "enhanced_antibodies"]:
 		assert_true(Cyber.modelled(id), id)
 		assert_true(NightMarket.on_sale("cyberware/" + id), "%s on sale" % id)
 		assert_false(Cyber.summary(id).contains("p."), "%s: no cites" % id)
-	for id in ["web_foot", "grapple_hand"]:
+	for id in ["grapple_hand"]:
 		assert_false(NightMarket.on_sale("cyberware/" + id), "%s: nothing to play it on yet" % id)
 	assert_true(NightMarket.on_sale("cyberware/cyberdeck"), "the arm's Cyberdeck plays now: +1 deck slot (Deck)")

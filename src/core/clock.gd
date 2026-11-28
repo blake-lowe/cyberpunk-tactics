@@ -13,6 +13,8 @@ extends RefCounted
 ## - escalate: "Degrees of Consequence", when the roll that empties the pool takes two or more dice
 ##   the outcome lands harder (`escalated`).
 ## Devil's Luck (a die spent to refresh LUCK) is not modelled: LUCK isn't spent in play yet.
+## HOUSE-RULE `fuse` (Wave 2: a timed gig's window, clocks.json window): a known countdown, not a
+## hidden one: each trigger takes exactly one die, no roll (the HUD's dice still count it down).
 ## Simulated means (one trigger at a time, drop on 1): 3d6 empties after ~10.6 rolls, 5d6 ~13,
 ## 8d6 ~15.4 (SPM p.25 gives about 10.5 / 13 / 15). expected_rolls() is the exact figure.
 
@@ -31,6 +33,7 @@ var reclaimed := 0                 ## dice added back
 var escalated := false             ## it emptied on a roll that took two or more dice
 var last: Array = []               ## the last roll's faces, one per die rolled (in pool order)
 var meta := {}                     ## the owner's notes (the encounter's: what it does when empty)
+var fuse := false                  ## a countdown: one die a trigger, no roll (HOUSE-RULE, see above)
 
 
 static func make(p_id: String, p_size: int, p_drop_on: Array = [1], p_escalate := true, p_triggers: Array = [], p_label := "") -> Clock:
@@ -66,6 +69,12 @@ func trigger(dice: Dice, forced: Array = []) -> Dictionary:
 		return {}
 	var faces: Array = []
 	for i in pool:
+		if fuse:   # the last die burns down; the rest show a face that never drops
+			var keep := 1
+			while drops(keep) and keep < 6:
+				keep += 1
+			faces.append(int(drop_on[0]) if i == pool - 1 else keep)
+			continue
 		faces.append(int(forced[i]) if i < forced.size() else dice.d(6))
 	var removed: Array = []
 	for i in faces.size():
@@ -119,7 +128,7 @@ func drop_chance() -> float:
 func to_dict() -> Dictionary:
 	return {"id": id, "label": label, "size": size, "pool": pool, "drop_on": drop_on.duplicate(), "escalate": escalate,
 		"triggers": triggers.duplicate(), "state": state, "rolls": rolls, "reclaimed": reclaimed, "escalated": escalated,
-		"last": last.duplicate(), "meta": meta.duplicate(true)}
+		"last": last.duplicate(), "meta": meta.duplicate(true), "fuse": fuse}
 
 
 static func from_dict(d: Dictionary) -> Clock:
@@ -137,4 +146,5 @@ static func from_dict(d: Dictionary) -> Clock:
 	c.escalated = bool(d.get("escalated", false))
 	c.last = (d.get("last", []) as Array).map(func(f): return int(f))
 	c.meta = (d.get("meta", {}) as Dictionary).duplicate(true)
+	c.fuse = bool(d.get("fuse", false))
 	return c

@@ -1590,7 +1590,11 @@
 					"radiation"
 				]
 			},
-			"unmodelled": "High-level radiation (p.181) treats you as Mildly On Fire each turn; the suit negates it."
+			"kit": "utility",
+			"sold": true,
+			"kit_name": "Radiation Suit",
+			"kit_use": "carried",
+			"_kit": "HOUSE-RULE: worn over the armour from a kit slot. High-level radiation (p.181, a hot zone: Hazards) treats you as Mildly On Fire each turn; the suit negates it."
 		},
 		"shovel_or_axe": {
 			"category": "tool",

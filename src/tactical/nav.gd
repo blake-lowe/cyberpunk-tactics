@@ -12,6 +12,9 @@ extends RefCounted
 ## left (2 per square) and a standing one clears half what a running start could with that same movement
 ## (it needs twice its own cost left). A running start is a walkable square behind the take-off in line
 ## (the path isn't checked for it). With a Jump Booster (p.366, `jump_free`) a jump costs what walking does.
+## Flooded squares (TacMap.hazards "water", Hazards) cost 2 to step onto, swimming's rate (p.169); with
+## Web Foot (p.366, `swim_free`) 1. `avoid` (path planning only) weighs squares a unit would rather not
+## cross (fire, radiation, toxic fumes) without changing what a move costs.
 
 const DIRS8: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
@@ -23,6 +26,10 @@ var _links := {}          ## Vector3i → [[Vector3i, cost, kind]] for shafts, c
 var climb_free := false
 ## The unit moving has Jump Boosters: a jump costs 1 a square, like walking (p.366).
 var jump_free := false
+## The unit moving has Web Foot: a flooded square costs 1, like dry ground (p.366).
+var swim_free := false
+## Extra path-planning weight per square (Hazards.avoid_for): path() goes round them when it can.
+var avoid := {}
 var halted := {}          ## Vector2i shaft squares whose elevator car is stopped (held from the NET): nobody rides it
 
 
@@ -59,7 +66,7 @@ func neighbours(v: Vector3i, occupied: Dictionary, left := 1 << 30) -> Array:
 			# No corner cutting: both orthogonal cells must be open.
 			if not open(Vector3i(v.x + d.x, v.y, v.z)) or not open(Vector3i(v.x, v.y + d.y, v.z)):
 				continue
-		out.append([n, 1])
+		out.append([n, 2 if not swim_free and m.hazards.get(n, "") == "water" else 1])
 	for l in _links.get(v, []):
 		if open(l[0]) and not occupied.has(l[0]) and not (halted.has(Vector2i(v.x, v.y)) and l[0].x == v.x and l[0].y == v.y):
 			var cost := link_cost(v, l)
@@ -155,7 +162,8 @@ func path(start: Vector3i, goal: Vector3i, occupied: Dictionary = {}, budget := 
 	if start == goal or not open(goal):
 		return out
 	var came := {}
-	var g := {start: 0}
+	var g := {start: 0.0}     # planning cost (avoid weights included)
+	var real := {start: 0}    # movement spent (what standing jumps are limited by)
 	var heap: Array = [[_h(start, goal), start]]
 	while not heap.is_empty():
 		heap.sort_custom(func(a, b): return a[0] < b[0])
@@ -166,10 +174,11 @@ func path(start: Vector3i, goal: Vector3i, occupied: Dictionary = {}, budget := 
 				out.push_front(cur)
 				cur = came[cur]
 			return out
-		for nb in neighbours(v, occupied, budget - g[v]):
-			var ng: int = g[v] + nb[1]
-			if ng < g.get(nb[0], 1 << 30):
+		for nb in neighbours(v, occupied, budget - int(real[v])):
+			var ng: float = float(g[v]) + float(nb[1]) + float(avoid.get(nb[0], 0.0))
+			if ng < float(g.get(nb[0], INF)):
 				g[nb[0]] = ng
+				real[nb[0]] = int(real[v]) + int(nb[1])
 				came[nb[0]] = v
 				heap.append([ng + _h(nb[0], goal), nb[0]])
 	return out
@@ -180,7 +189,7 @@ func cost_of(start: Vector3i, p: Array[Vector3i]) -> int:
 	var total := 0
 	var prev := start
 	for v in p:
-		var step := 1
+		var step := 2 if not swim_free and m.hazards.get(v, "") == "water" and v.z == prev.z else 1
 		for l in _links.get(prev, []):
 			if l[0] == v:
 				step = link_cost(prev, l)

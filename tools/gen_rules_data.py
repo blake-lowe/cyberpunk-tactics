@@ -87,6 +87,7 @@ CYBER_FX = {
     "grip_foot": {"climb_free": True},                       # "Negates movement penalty when climbing" (p.366)
     "jump_booster": {"jump_free": True},                     # "Negates movement penalty when jumping" (p.366)
     "skate_foot": {"run_bonus_m": 6},                        # +6 m/yds "when using Run Action" (p.366)
+    "web_foot": {"swim_free": True},                         # "Negates movement penalty when swimming" (p.366): flooded squares (Hazards)
     # Phase 4, NET and downtime (NetRun.jack_block; Combatant.rest_heal).
     "enhanced_antibodies": {"rest_heal_mult": 2},            # "After stabilization, ... heals BODY x 2 for each day spent resting" (p.362)
     # Netrunning gear (Deck.slots): the user's own deck goes into the arm, +1 Program/Hardware slot (p.208, p.364).
@@ -200,6 +201,7 @@ SUMMARY = {
     "grip_foot": "Climb ladders and fire escapes at walking pace.",
     "skate_foot": "+6 m when you Run.",
     "jump_booster": "Jump gaps at walking pace.",
+    "web_foot": "Wade and swim through flooded ground at walking pace.",
     # Phase 4: NET and downtime
     "interface_plugs": "Netrunners need them to jack in. Links to smartguns.",
     "enhanced_antibodies": "Heal twice as fast while resting.",

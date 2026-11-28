@@ -23,5 +23,15 @@
 		"range": 1,
 		"devices": ["camera", "alarm_panel"],
 		"net_ops": ["loop", "cut_alarm"]
+	},
+	"window": {
+		"label": "WINDOW",
+		"name": "Window",
+		"_why": "HOUSE-RULE (owner, Wave 2: timed gigs, an explicit offer the crew chooses on the board; gigs.json shapes.deadline): the job's window (a shift change, a maintenance gap), a countdown of one die a round (Clock.fuse: known, not hidden), from the gig's deadline rounds. The job's main part done inside it (Objective.near_done) closes it with the bonus kept; when it runs out first the bonus is gone and the site's security cycles back up: the alarm goes up with the response one step heavier (Clocks.raise_alarm, escalated). Never a loss on its own (the owner cut the hard Time Limit: twists.json time_limit).",
+		"fuse": true,
+		"escalate": false,
+		"triggers": ["round"],
+		"event": "window",
+		"tip": "The job's window: a die burns each round. Get the job done before it's gone and the bonus is yours. When it runs out the bonus is lost and the site's security comes back up in force."
 	}
 }
