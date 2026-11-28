@@ -1,6 +1,7 @@
 {
  "_doc": "massing: weights for upper-floor shapes (podium: tower on a base, step: set back on one or two sides, wing: a low part beside a taller block, none). Building site types for BuildingGen. layout: room-partition algorithm + params. zones: room kinds per security zone \u2014 entrance (room at the main door), small (\u226416 cells), large (\u226560 cells), rotation (by size rank), and layout-kind mappings (e.g. living/bedroom from corridor_units). density: default cover density. exterior: wall material index (0 plaster, 1 concrete, 2 steel). enter_corridor: put the main door on a corridor. networked: false = no NET even with devices. no_corridors: never relabel long thin rooms as corridors. levels: how many security levels (L1..L4) the building uses, counted from its base level. net_chance: chance a non-target building of this type has a NET (targets always do). windows: chance per eligible exterior wall square of a window. shapes: weights for footprint shapes (rect, L, U, T, chamfer, courtyard). decay: default ruin level 0-1. Programmed sites (layout.algorithm program, Layouts.program): layout.program lists the rooms per floor in bands from the entrance facade inwards (see src/gen/layouts.gd), layout.enter / service: room kinds the main / service door open into, stair_in / lift_in: room kinds the stairs / lifts go in, stairs: stair shafts (2 = one at each end; unset on an unplanned layout: by floor-plate area, BuildingGen.stair_count, in stair halls stamped on every storey off a corridor), corridor_w: the main corridor's width in layout squares (3: two squares of floor once walls are drawn, 2: one; unset: two on a plate 18+ squares across, Layouts.corridor_width). footprint {w, d} (squares along / into the entrance facade) and floors [min, max] size a lone building of the site. anchors.<role>.<room kind>: where objectives put their vip / captive / package / machine (Encounter.secure_cell; a bonus on the score, ~20 per security level). armored_windows: every window bulletproof. room_windows: room kinds that get one punched window centred on each outside wall (two on a long wall) instead of windows at random: a hotel slab reads as rows of identical guest rooms. _why: the planning conventions and sources the program follows. turret_weapon: the gun on the site's automated turrets, one of Turret.ARMAMENTS (CPR core p.214 lets the GM pick; default assault_rifle); a rooms.json turret spec's `weapon` overrides it. Gangs and chop shops mount the cheap Heavy SMG (100eb against the rifle's 500, p.94); a bank's vault guns load AP rounds (VH Pistol, 8 AP). turrets: {\"<security 1-3>\": chance} that the building's vaults and secure rooms get automated turrets (Furnish._devices, rolled once per building on its own seeded Dice; HOUSE-RULE: likely at vaults, corp secure floors and police or military sites, rarely or never at bars, flats and restaurants; set pieces keep theirs). below_grade: {chance, storeys: [min, max], program: {\"ground\": B1's bands, \"-2\": B2's}, down_from: street-level room kinds the new stair goes down from ([]: any)} storeys below the street for an ordinary map's target building (BasementGen.ordinary; planned afresh as a program; set pieces use their recipe's `basement` instead; rolled on its own seeded Dice so a map whose roll misses is unchanged; HOUSE-RULE, owner ruling 2026-11-04: some ordinary buildings have them, not all).",
  "corp_office": {"massing": {"podium": 2, "step": 2, "none": 2}, 
+  "footprint": {"w": [22, 32], "d": [16, 24]}, "floors": [2, 4], "_size": "A street office block of two to four storeys (NC2045 Heywood Industrial Zone, the Arroyo Concern offices: a bland five-storey block; capped for a one-building gig).",
   "name": "Corporate office",
   "turrets": {"1": 0, "2": 0.25, "3": 0.6},
   "below_grade": {"chance": 0.4, "storeys": [1, 2], "_why": "Office blocks put plant, servers and parking below grade (Neufert, offices: basement plant rooms and car parks).", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "security_office", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "server_room", "zone": "secure", "w": 1.6, "min": 4, "doors": ["corridor"]}, {"room": "archive", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "cooling", "zone": "secure", "w": 0.8, "min": 3, "doors": ["corridor"], "p": 0.6}]}], "-2": [{"w": 0.6, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.6, "min": 4, "rooms": [{"room": "garage", "zone": "staff", "w": 3, "min": 6, "doors": ["corridor", "stair_hall"]}]}]}, "down_from": []},
@@ -55,6 +56,7 @@
   }
  },
  "warehouse": {
+  "footprint": {"w": [24, 34], "d": [18, 26]}, "floors": [1, 1], "_size": "One tall storey of shed (NC2045: the city's warehouses are nondescript sheds, twin warehouses by the water).",
   "name": "Warehouse",
   "turrets": {"1": 0, "2": 0.1, "3": 0.3},
   "layout": {
@@ -109,6 +111,7 @@
   }
  },
  "gang_hideout": {"massing": {"wing": 1, "step": 1, "none": 2},
+  "footprint": {"w": [14, 24], "d": [12, 20]}, "floors": [1, 2], "_size": "A den in a converted storefront or garage, low and close-packed (SPM p.40 Gang Stronghold).",
   "name": "Gang hideout",
   "turrets": {"1": 0, "2": 0.15, "3": 0.35},
   "below_grade": {"chance": 0.25, "storeys": [1, 1], "_why": "A gang's den under the street: the stash and the guns.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "hangout", "zone": "staff", "w": 1.5, "min": 4, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "stash", "zone": "secure", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "armory", "zone": "secure", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}]}, "down_from": []},
@@ -163,6 +166,7 @@
   }
  },
  "apartments": {"massing": {"step": 2, "wing": 2, "none": 2}, 
+  "footprint": {"w": [18, 28], "d": [12, 18]}, "floors": [2, 4], "_size": "A walk-up block (NC2045 North Heywood, The Shark: a five-storey block), capped at four storeys.",
   "name": "Apartment block",
   "turrets": {"1": 0, "2": 0, "3": 0},
   "below_grade": {"chance": 0.35, "storeys": [1, 1], "_why": "A block's basement: residents' storage cages, the laundry and the boiler room.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "laundry", "zone": "staff", "w": 1.2, "min": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "storage", "zone": "staff", "w": 1.5, "min": 4, "doors": ["corridor"]}, {"room": "workshop", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"], "p": 0.5}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}]}, "down_from": []},
@@ -221,9 +225,10 @@
   }
  },
  "club": {"massing": {"wing": 1, "step": 1, "none": 2}, 
+  "footprint": {"w": [26, 36], "d": [14, 20]}, "floors": [1, 2], "_size": "Wide and low over a dance floor, with rooms downstairs (NC2045 South Night City, Diplomatic Immunity: a spacious two-storey box with three entrances; The Neon Johnson's basement bar).",
   "name": "Club",
   "turrets": {"1": 0, "2": 0.03, "3": 0.1},
-  "below_grade": {"chance": 0.4, "storeys": [1, 1], "_why": "A club's back rooms downstairs: the VIP room, the office and the stock (cellar bars and members' rooms are common in old buildings).", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "back_office", "zone": "staff", "w": 1, "min": 4, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "vip_lounge", "zone": "secure", "w": 2, "min": 5, "doors": ["corridor"]}, {"room": "boss_room", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"], "p": 0.6}, {"room": "stash", "zone": "secure", "w": 0.8, "min": 3, "doors": ["corridor"]}]}]}, "down_from": []},
+  "below_grade": {"chance": 0.6, "storeys": [1, 1], "_why": "A club's back rooms downstairs: the VIP room, the office and the stock (cellar bars and members' rooms are common in old buildings).", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "back_office", "zone": "staff", "w": 1, "min": 4, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "vip_lounge", "zone": "secure", "w": 2, "min": 5, "doors": ["corridor"]}, {"room": "boss_room", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"], "p": 0.6}, {"room": "stash", "zone": "secure", "w": 0.8, "min": 3, "doors": ["corridor"]}]}]}, "down_from": []},
   "layout": {
    "algorithm": "growth"
   },
@@ -273,6 +278,7 @@
   }
  },
  "shop": {"massing": {"wing": 2, "step": 1, "none": 2}, 
+  "footprint": {"w": [10, 16], "d": [10, 14]}, "floors": [1, 2], "_size": "A corner store, small and low (SPM p.39 Bodega, Local Store).",
   "name": "Shop",
   "turrets": {"1": 0, "2": 0, "3": 0.05},
   "layout": {
@@ -321,6 +327,7 @@
   }
  },
  "ship": {
+  "footprint": {"w": [30, 40], "d": [9, 12]}, "floors": [2, 2], "_size": "A hull moored along the quay: long and narrow.",
   "name": "Cargo ship",
   "turrets": {"1": 0, "2": 0.1, "3": 0.3},
   "layout": {
@@ -418,6 +425,7 @@
   }
  },
  "station": {
+  "footprint": {"w": [24, 34], "d": [14, 20]}, "floors": [1, 2], "_size": "A street-level NCART station hall (SPM p.39 NCART Station).",
   "name": "Station",
   "turrets": {"1": 0, "2": 0.05, "3": 0.15},
   "layout": {
@@ -548,6 +556,7 @@
   }
  },
  "corp_hq": {"massing": {"podium": 3, "step": 1, "none": 1}, 
+  "footprint": {"w": [28, 36], "d": [20, 26]}, "floors": [3, 4], "_size": "A headquarters block, the biggest plot on the street (SPM p.39 Corporate Headquarters).",
   "name": "Corporate HQ",
   "turrets": {"1": 0, "2": 0.5, "3": 0.85},
   "below_grade": {"chance": 0.6, "storeys": [1, 2], "_why": "As a corp office, deeper: the server floor and the executives' parking under the tower.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "security_office", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "comms_room", "zone": "secure", "w": 1, "min": 3, "doors": ["corridor"], "p": 0.7}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "server_room", "zone": "secure", "w": 1.6, "min": 4, "doors": ["corridor"]}, {"room": "data_vault", "zone": "vault", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "cooling", "zone": "secure", "w": 0.8, "min": 3, "doors": ["corridor"], "p": 0.6}]}], "-2": [{"w": 0.6, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "security_post", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"], "p": 0.7}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.6, "min": 4, "rooms": [{"room": "garage", "zone": "staff", "w": 3, "min": 6, "doors": ["corridor", "stair_hall"]}]}]}, "down_from": []},
@@ -604,6 +613,7 @@
   }
  },
  "clinic": {"massing": {"step": 1, "wing": 1, "none": 2}, 
+  "footprint": {"w": [12, 16], "d": [22, 30]}, "floors": [2, 2], "_size": "A long, deep storefront clinic on two floors: waiting room on the street, theatres and recovery behind and above (NC2045 Santo Domingo, H4 Clinic: crowded in front, business in the back).",
   "name": "Ripperdoc clinic",
   "turrets": {"1": 0, "2": 0.05, "3": 0.2},
   "layout": {
@@ -647,6 +657,7 @@
   }
  },
  "bar": {"massing": {"wing": 2, "step": 1, "none": 2}, 
+  "footprint": {"w": [12, 18], "d": [12, 18]}, "floors": [1, 2], "_size": "A street-corner bar with a room or two above (SPM p.39 Local Pub).",
   "name": "Bar",
   "turrets": {"1": 0, "2": 0, "3": 0},
   "below_grade": {"chance": 0.25, "storeys": [1, 1], "_why": "The cellar: kegs and stock, and the back office.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "cold_store", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "back_office", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}, {"room": "stash", "zone": "secure", "w": 0.8, "min": 3, "doors": ["corridor"], "p": 0.5}]}]}, "down_from": []},
@@ -686,6 +697,7 @@
   }
  },
  "bd_parlor": {"massing": {"wing": 1, "step": 1, "none": 2}, 
+  "footprint": {"w": [12, 18], "d": [14, 20]}, "floors": [1, 2], "_size": "A storefront braindance den (SPM p.39 Braindance Den).",
   "name": "Braindance parlour",
   "turrets": {"1": 0, "2": 0, "3": 0.05},
   "layout": {
@@ -734,6 +746,7 @@
   }
  },
  "capsule_hotel": {"massing": {"step": 1, "wing": 2, "none": 1}, 
+  "footprint": {"w": [14, 20], "d": [16, 24]}, "floors": [2, 4], "_size": "A narrow cube hotel stacked high (SPM p.41 Cube Hotels; NC2045 Old Japantown, No-Tell Motel: a five-storey automated motel).",
   "name": "Capsule hotel",
   "turrets": {"1": 0, "2": 0, "3": 0},
   "layout": {
@@ -776,6 +789,7 @@
   }
  },
  "ncpd_precinct": {"massing": {"step": 1, "podium": 1, "none": 2}, 
+  "footprint": {"w": [22, 30], "d": [18, 24]}, "floors": [2, 3], "_size": "A squat station house (NC2045 Santo Domingo, Precinct #2: a fortress only three storeys tall, p.269).",
   "name": "NCPD precinct",
   "turrets": {"1": 0, "2": 0.35, "3": 0.7},
   "below_grade": {"chance": 0.4, "storeys": [1, 1], "_why": "Below a precinct: the cells, the evidence lockers, the armory and the motor pool.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "holding_cells", "zone": "secure", "w": 1.4, "min": 4, "doors": ["corridor"]}, {"room": "armory", "zone": "secure", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "evidence_locker", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "garage", "zone": "staff", "w": 2, "min": 6, "doors": ["corridor", "stair_hall"]}]}]}, "down_from": []},
@@ -826,6 +840,7 @@
   }
  },
  "factory": {
+  "footprint": {"w": [30, 40], "d": [22, 28]}, "floors": [1, 2], "_size": "A big-span works shed with an office floor (NC2045 Heywood Industrial Zone).",
   "name": "Factory",
   "turrets": {"1": 0, "2": 0.1, "3": 0.3},
   "layout": {
@@ -872,6 +887,7 @@
   }
  },
  "data_center": {"massing": {"step": 1, "none": 3}, 
+  "footprint": {"w": [20, 28], "d": [16, 22]}, "floors": [1, 2], "_size": "A windowless box, its servers below grade (SPM p.39 Data Center).",
   "name": "Data centre",
   "turrets": {"1": 0, "2": 0.6, "3": 0.9},
   "below_grade": {"chance": 0.5, "storeys": [1, 1], "_why": "Server halls and cooling plant below grade, away from the street.", "program": {"ground": [{"w": 1.0, "min": 4, "rooms": [{"room": "stair_hall", "zone": "staff", "cells": 4, "doors": ["corridor"]}, {"room": "security_office", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "storage", "zone": "staff", "w": 1, "min": 3, "doors": ["corridor"]}]}, {"cells": 2, "rooms": [{"room": "corridor", "zone": "staff", "w": 1}]}, {"w": 1.2, "min": 4, "rooms": [{"room": "server_room", "zone": "secure", "w": 2, "min": 5, "doors": ["corridor"]}, {"room": "cooling", "zone": "secure", "w": 1, "min": 4, "doors": ["corridor"]}, {"room": "data_vault", "zone": "vault", "w": 1, "min": 4, "doors": ["corridor"], "p": 0.6}]}]}, "down_from": []},
@@ -920,6 +936,7 @@
   }
  },
  "temple": {"massing": {"podium": 1, "none": 2}, 
+  "footprint": {"w": [16, 22], "d": [22, 30]}, "floors": [1, 3], "_size": "A nave deeper than it is wide (NC2045 South Night City, Beth El: a three-storey synagogue).",
   "name": "Temple",
   "turrets": {"1": 0, "2": 0, "3": 0},
   "layout": {
@@ -955,6 +972,7 @@
   }
  },
  "villa": {"massing": {"step": 2, "wing": 1, "none": 1}, 
+  "footprint": {"w": [18, 26], "d": [14, 20]}, "floors": [1, 2], "_size": "A house on its own lot (SPM p.39 Luxury Housing Complex).",
   "name": "Villa",
   "turrets": {"1": 0, "2": 0.25, "3": 0.5},
   "layout": {
@@ -1002,6 +1020,7 @@
   }
  },
  "chop_shop": {"massing": {"wing": 1, "none": 2},
+  "footprint": {"w": [16, 22], "d": [14, 20]}, "floors": [1, 1], "_size": "A one-storey garage (SPM p.40 Chop Shop).",
   "name": "Chop shop",
   "turrets": {"1": 0, "2": 0.1, "3": 0.25},
   "turret_weapon": "heavy_smg",
@@ -1047,6 +1066,7 @@
   }
  },
  "gun_shop": {"massing": {"wing": 2, "none": 2}, 
+  "footprint": {"w": [10, 16], "d": [12, 16]}, "floors": [1, 2], "_size": "A storefront gun shop.",
   "name": "Gun shop",
   "turrets": {"1": 0, "2": 0.15, "3": 0.35},
   "layout": {
@@ -1090,6 +1110,7 @@
   }
  },
  "squat": {"massing": {"wing": 2, "step": 1, "none": 1}, 
+  "footprint": {"w": [14, 22], "d": [12, 18]}, "floors": [1, 3], "_size": "A gutted building of one to three storeys (SPM p.40 Abandoned Warehouse, Drug Den).",
   "name": "Squat",
   "turrets": {"1": 0, "2": 0, "3": 0},
   "layout": {
@@ -1124,6 +1145,7 @@
   }
  },
  "substation_booth": {
+  "footprint": {"w": [8, 12], "d": [7, 10]}, "floors": [1, 1], "_size": "A small power substation building.",
   "name": "Substation control",
   "turrets": {"1": 0, "2": 0.05, "3": 0.2},
   "layout": {

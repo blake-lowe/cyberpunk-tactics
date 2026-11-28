@@ -26,6 +26,15 @@ func _tag(m: TacMap) -> String:
 	return "%s seed %d" % [_site(m), m.seed_value]
 
 
+## The target's room a street door opens into (the plot turns the street to any side).
+func _inside(m: TacMap, door: Vector2i) -> int:
+	for d in MapGen.DIRS:
+		var l := m.label(0, door.x + d.x, door.y + d.y)
+		if l >= 0 and int(m.rooms[l].structure) == 0 and not bool(m.rooms[l].get("outdoor", false)):
+			return l
+	return -1
+
+
 func _crew(dice: Dice) -> Array[Combatant]:
 	var crew: Array[Combatant] = [Recruit.generate(dice, "solo", "edgerunner", "Vex"), Recruit.generate(dice, "netrunner", "edgerunner", "Patch")]
 	return crew
@@ -40,7 +49,7 @@ func test_programmed_sites_are_reachable_and_zoned() -> void:
 		assert_false(e.is_empty(), "%s: a main entrance" % tag)
 		if e.is_empty():
 			continue
-		var inside := m.label(0, e.pos.x, e.pos.y - 1)   # lone buildings face the street (south)
+		var inside := _inside(m, e.pos)   # lone buildings face the street, on whichever side it runs (PlotGen)
 		var enter: Array = RulesDB.gen("sites.json")[_site(m)].layout.enter
 		assert_true(inside >= 0 and String(m.rooms[inside].kind) in enter, "%s: the front door opens into %s" % [tag, enter])
 		var reach := m.reachable(Vector3i(e.pos.x, e.pos.y, e.floor))
@@ -67,7 +76,7 @@ func test_rooms_open_onto_what_the_brief_names() -> void:
 		var total := 0
 		var off := 0
 		for d in m.doors:
-			if d.a < 0:
+			if d.a < 0 or int(d.structure) != 0:   # the target's own doors (its neighbours are other sites)
 				continue
 			total += 1
 			var ka := String(m.rooms[d.a].kind)
@@ -97,6 +106,8 @@ func test_stairs_and_lifts_stand_in_stair_halls() -> void:
 		var lay: Dictionary = RulesDB.gen("sites.json")[_site(m)].layout
 		var stairs := 0
 		for v in m.verticals:
+			if int(v.get("structure", 0)) != 0:   # a neighbour's stairs
+				continue
 			var want: Array = lay.get("lift_in", lay.stair_in) if v.type == "elevator" else lay.stair_in
 			stairs += 1 if v.type == "stairs" else 0
 			for f in floors:
@@ -115,7 +126,8 @@ func test_bank_tellers_work_behind_glass() -> void:
 			if r.kind != "teller_line":
 				continue
 			for c in Furnish.room_cells(m, r):
-				var w: Vector2i = c + Vector2i.DOWN
+				var w: Vector2i = c + Vector2i(r.get("front", Vector2i.DOWN))   # toward the street door's facade
+
 				if m.t(r.floor, w.x, w.y) == TacMap.T.WALL and int(m.wall_mat[r.floor][w.y * m.w + w.x]) == 6:
 					glass += 1
 			counters += m.cover.filter(func(cv): return cv.room == r.id and cv.kind == "teller_counter").size()
@@ -155,8 +167,9 @@ func test_sites_size_their_lone_building() -> void:
 		for s in 3:
 			var m := SceneGen.generate(900 + s, "lone_building", {"site": site})
 			var shell: Rect2i = m.structures[0].rect
-			assert_between(shell.size.x, sdef.footprint.w[0], sdef.footprint.w[1], "%s: frontage" % site)
-			assert_between(shell.size.y, sdef.footprint.d[0], sdef.footprint.d[1], "%s: depth" % site)
+			var along_x := String(m.params.plot.front) in ["S", "N"]   # the street can run on any side
+			assert_between(shell.size.x if along_x else shell.size.y, sdef.footprint.w[0], sdef.footprint.w[1], "%s: frontage" % site)
+			assert_between(shell.size.y if along_x else shell.size.x, sdef.footprint.d[0], sdef.footprint.d[1], "%s: depth" % site)
 			assert_between(int(m.structures[0].floors), sdef.floors[0], sdef.floors[1], "%s: storeys" % site)
 	var m2 := SceneGen.generate(1, "lone_building", {"site": "hotel", "w": 44, "h": 30, "floors": 2})
 	assert_eq(m2.w, 44, "the caller's size wins")

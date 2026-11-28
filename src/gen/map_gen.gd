@@ -18,11 +18,15 @@ const DEFAULTS := {
 static var DIRS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
 
-## One building of site type `site` on a street corner (street to the south, alley to the east).
-## overrides may force "algorithm" (for comparisons) and any DEFAULTS key.
+## One building of site type `site` on a street corner (street to the south, alley to the east):
+## the classic plot, at DEFAULTS' size unless the caller sets one (a lone building gig's plot is
+## PlotGen's). overrides may force "algorithm" (for comparisons) and any DEFAULTS key.
 static func generate(seed_value: int, site: String, overrides: Dictionary = {}) -> TacMap:
 	var o := overrides.duplicate()
 	o["site"] = site
+	if not o.has("w") and not o.has("h"):
+		o["w"] = DEFAULTS.w
+		o["h"] = DEFAULTS.h
 	return SceneGen.generate(seed_value, "lone_building", o)
 
 

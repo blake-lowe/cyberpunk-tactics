@@ -1774,6 +1774,31 @@
    ]
   ]
  },
+ "back_alley": {
+  "_doc": "A lone plot's alley (PlotGen, plots.json uses alley/sewer): bins against the walls, the odd barrel and pallet.",
+  "furniture": [["dumpster", "wall", 14], ["barrel", "scatter", 30], ["pallet", "scatter", 45]]
+ },
+ "container_plaza": {
+  "_doc": "SPM p.40 Cargo Container Plaza: shipping containers stood about a lot as long cover.",
+  "furniture": [["container", "scatter", 22], ["barrel", "scatter", 45], ["crate", "scatter", 45]],
+  "devices": [{"t": "camera", "group": "cameras", "p": 0.3}]
+ },
+ "camp": {
+  "_doc": "SPM p.40 Homeless Camp, Nomad Camp, Shanty Town: burn barrels, pallets and a dead car.",
+  "furniture": [["barrel", "scatter", 18], ["pallet", "scatter", 22], ["wreck", "scatter", 70], ["crate", "scatter", 40]]
+ },
+ "vacant_lot": {
+  "_doc": "SPM p.40 Fight Pit, Gang Turf Battle, Rave, Dump Site: a vacant lot of rubble heaps.",
+  "furniture": [["rubble", "scatter", 12], ["barrel", "scatter", 40], ["wreck", "scatter", 80]]
+ },
+ "scrapyard": {
+  "_doc": "SPM p.40 Vehicle Graveyard, crash sites: wrecks in rows.",
+  "furniture": [["wreck", "scatter", 16], ["barrel", "scatter", 50]]
+ },
+ "rough_ground": {
+  "_doc": "SPM p.40 Natural Feature, Ambush Point, Wind Turbine: broken ground and boulders.",
+  "furniture": [["boulder", "scatter", 10], ["rubble", "scatter", 30]]
+ },
  "substation_yard": {
   "furniture": [
    [

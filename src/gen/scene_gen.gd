@@ -66,6 +66,8 @@ static func generate(seed_value: int, scene: String, overrides: Dictionary = {})
 	if setpiece != "":
 		SetPieceGen.posts(c)
 		_reseat_devices(m)   # set-piece props come after the devices: move any they boxed in
+	else:
+		_exit_zone(c)
 	for st in m.structures:
 		if st.target and m.architectures.has(st.id):
 			m.architecture = m.architectures[st.id]
@@ -204,7 +206,7 @@ static func building(c: Dictionary, shell: Rect2i, site: String, floors: int, se
 		courtyard = shaped.courtyard
 	return BuildingGen.build(c.m, c.dice, c.hints, {"shell": shell, "site": site, "floors": floors, "security": security,
 		"base_zone": base_zone, "target": target, "entry_side": entry_side, "params": params, "mask": mask, "courtyard": courtyard,
-		"setpiece": setpiece, "part": part})
+		"setpiece": setpiece, "part": part, "fire_escape": String(c.get("fire_escape", "")) if target else ""})
 
 
 ## An outdoor structure (open lot, compound) to own yards, fences and their devices/NET.
@@ -717,8 +719,14 @@ static func _deploy_zone(c: Dictionary) -> void:
 		return   # the planner placed it (a tower band's lift car: TowerGen)
 	var los := Los.new(m)
 	var aps := access_point_cells(m)
-	if String(c.p.get("deploy", "far")) == "near" and _deploy_near(m, los, aps):
-		return
+	if String(c.p.get("deploy", "far")) == "near":
+		var entry := _entry(c)
+		if entry == "fire_escape" and _deploy_fire_escape(m, los, aps):
+			return
+		if entry in ["side", "fire_escape"] and _deploy_side(m, los, aps):
+			return
+		if _deploy_near(m, los, aps):
+			return
 	var door := Vector2i(m.w / 2, m.h / 2)
 	for e in m.entrances:
 		if e.main:
@@ -740,6 +748,65 @@ static func _deploy_zone(c: Dictionary) -> void:
 	var origin: Vector2i = m.entrances[best].pos
 	m.entrances[best].kind = "deploy"
 	m.entrances[best]["cells"] = _deploy_cells(m, origin)
+
+
+## The way in of a near start: the plot's roll (PlotGen: params.entry) or one from params.entries
+## (scenes.json) when the caller didn't set the deploy; "front" otherwise. Set pieces keep theirs.
+static func _entry(c: Dictionary) -> String:
+	if String(c.p.get("entry", "")) != "":
+		return String(c.p.entry)
+	if c.overrides.has("deploy") or String(c.p.get("setpiece", "")) != "" or not c.p.has("entries"):
+		return "front"
+	var ew: Dictionary = c.p.entries
+	var names := ew.keys()
+	var wts := PackedFloat32Array()
+	for n in names:
+		wts.append(float(ew[n]))
+	return String(names[c.dice.rng.rand_weighted(wts)])
+
+
+## The target's street-level doors other than the main one (a side or back door), farthest from
+## the main door first.
+static func _target_side_doors(m: TacMap) -> Array:
+	var tsid := -1
+	for st in m.structures:
+		if st.target:
+			tsid = int(st.id)
+	var main := m.main_entrance()
+	var out := m.entrances.filter(func(e): return e.kind == "door" and not e.main and int(e.get("structure", -2)) == tsid and int(e.get("floor", 0)) == m.street)
+	if not main.is_empty():
+		out.sort_custom(func(a, b): return Vector2(a.pos).distance_to(Vector2(main.pos)) > Vector2(b.pos).distance_to(Vector2(main.pos)))
+	return out
+
+
+## A side start: a short walk from one of the target's other street doors (its service door).
+static func _deploy_side(m: TacMap, los: Los, aps: Array) -> bool:
+	for dr in _target_side_doors(m):
+		if _deploy_near(m, los, aps, dr, "side"):
+			return true
+	return false
+
+
+## A fire-escape start: at the foot of the ladder up the target's side to its roof (BuildingGen._roof:
+## that roof has a hatch down), a couple of squares off.
+const DEPLOY_LADDER := [1, 3, 8]
+
+
+static func _deploy_fire_escape(m: TacMap, los: Los, aps: Array) -> bool:
+	var tsid := -1
+	var roof := -1
+	for st in m.structures:
+		if st.target:
+			tsid = int(st.id)
+			roof = m.street + int(st.floors)
+	# only a roof with a hatch down is a way in (a one-storey building's roof is a dead end)
+	if not m.verticals.any(func(v): return v.type == "stairs" and int(v.get("structure", -1)) == tsid and int(v.to_floor) == roof):
+		return false
+	for cn in m.connectors:
+		if String(cn.get("type", "")) == "ladder" and int(cn.get("structure", -2)) == tsid and int((cn.a as Vector3i).z) == m.street:
+			if _deploy_near(m, los, aps, {"pos": Vector2i(cn.a.x, cn.a.y)}, "fire_escape", DEPLOY_LADDER):
+				return true
+	return false
 
 
 ## Walking distance in squares (2 m) from the step outside the target's main door to a "near"
@@ -784,15 +851,19 @@ static func _deploy_open(m: TacMap, v: Vector2i) -> bool:
 ## distance that has room for the whole crew, the open street before yards, and that a street
 ## spawn can reach too (not a pocket the crew can't leave), and out of jack-in reach of every
 ## access point `aps` (AP_CLEAR_M), out to DEPLOY_NEAR_STRETCH if it must. False if there's none.
-static func _deploy_near(m: TacMap, los: Los, aps: Array) -> bool:
-	var door := m.main_entrance()
+## `at`: walk from this way in ({pos}) instead of the main door; `entry` tags the zone (front, side,
+## fire_escape); `band`: [min, goal, max] in place of DEPLOY_NEAR.
+static func _deploy_near(m: TacMap, los: Los, aps: Array, at: Dictionary = {}, entry := "front", band: Array = DEPLOY_NEAR) -> bool:
+	var door := m.main_entrance() if at.is_empty() else at
 	if door.is_empty():
 		return false
 	var s := m.street
 	var step := Vector2i(-1, -1)
+	if _deploy_open(m, Vector2i(door.pos)):   # a ladder's foot is open ground itself
+		step = Vector2i(door.pos)
 	for d in MapGen.DIRS:
 		var n: Vector2i = Vector2i(door.pos) + d
-		if _deploy_open(m, n):
+		if step.x < 0 and _deploy_open(m, n):
 			step = n
 			break
 	if step.x < 0:
@@ -817,15 +888,15 @@ static func _deploy_near(m: TacMap, los: Los, aps: Array) -> bool:
 			spawn_reach = m.reachable(Vector3i(e.pos.x, e.pos.y, s))
 			break
 	var best := Vector2i(-1, -1)
-	for reach_max in [int(DEPLOY_NEAR[2]), DEPLOY_NEAR_STRETCH]:
+	for reach_max in [int(band[2]), DEPLOY_NEAR_STRETCH]:
 		var best_score := INF
 		for v in dist:
 			var dd := int(dist[v])
-			if dd < int(DEPLOY_NEAR[0]) or dd > reach_max or not _deploy_open(m, v):
+			if dd < int(band[0]) or dd > reach_max or not _deploy_open(m, v):
 				continue
 			if not spawn_reach.is_empty() and not spawn_reach.has(Vector3i(v.x, v.y, s)):
 				continue
-			var sc := absf(dd - float(DEPLOY_NEAR[1])) + (0.0 if m.label(s, v.x, v.y) < 0 else 3.0)
+			var sc := absf(dd - float(band[1])) + (0.0 if m.label(s, v.x, v.y) < 0 else 3.0)
 			if sc >= best_score:
 				continue
 			var cells := _deploy_cells(m, v)
@@ -837,8 +908,50 @@ static func _deploy_near(m: TacMap, los: Los, aps: Array) -> bool:
 			break
 	if best.x < 0:
 		return false
-	m.entrances.append({"floor": s, "pos": best, "main": false, "kind": "deploy", "near": true, "cells": _deploy_cells(m, best)})
+	m.entrances.append({"floor": s, "pos": best, "main": false, "kind": "deploy", "near": true, "entry": entry, "cells": _deploy_cells(m, best)})
 	return true
+
+
+## The way out (params.exit_elsewhere, scenes.json): by that chance the extraction zone is another
+## street exit the crew didn't come in by, a real walk from the deploy zone (EXIT_MIN_WALK squares)
+## with room for the crew (DEPLOY_SIZE squares about it). The spawn entrance gets `extract: true`
+## and its `cells`; GigSetup.apply_exit moves the Encounter's extraction zone there. Set pieces and
+## tower bands keep the way they came.
+const EXIT_MIN_WALK := 12
+
+
+static func _exit_zone(c: Dictionary) -> void:
+	var m: TacMap = c.m
+	var chance := float(c.p.get("exit_elsewhere", 0.0))
+	if chance <= 0.0 or String(c.p.get("setpiece", "")) != "" or c.dice.rng.randf() >= chance:
+		return
+	var dep := {}
+	for e in m.entrances:
+		if e.kind == "deploy":
+			dep = e
+	if dep.is_empty():
+		return
+	var s := m.street
+	var field: Dictionary = Nav.new(m).distance_field([Vector3i(dep.pos.x, dep.pos.y, s)], {}, 4000)
+	var cands := []
+	for e in m.entrances:
+		if e.kind != "spawn" or not m.walkable(s, e.pos) or int(field.get(Vector3i(e.pos.x, e.pos.y, s), -1)) < EXIT_MIN_WALK:
+			continue
+		if (_deploy_cells(m, e.pos) as Array).size() >= DEPLOY_SIZE:
+			cands.append(e)
+	if cands.is_empty():
+		return
+	var ex: Dictionary = cands[c.dice.rng.randi_range(0, cands.size() - 1)]
+	ex["extract"] = true
+	ex["cells"] = _deploy_cells(m, ex.pos)
+
+
+## The extraction zone's street-level squares: the exit flagged by _exit_zone, else the deploy zone.
+static func extract_cells(m: TacMap) -> Array:
+	for e in m.entrances:
+		if bool(e.get("extract", false)) and e.has("cells"):
+			return (e.cells as Array).map(func(v): return Vector3i(v.x, v.y, m.street))
+	return deploy_cells(m)
 
 
 ## Guard posts for placing defenders in M3: the middle of guard rooms, and the secure side of
@@ -873,25 +986,31 @@ static func _rand_size(c: Dictionary, lo: int, hi: int) -> int:
 	return c.dice.rng.randi_range(lo, hi)
 
 
+## The place's own building type (params.site: the board routes a location's type here) for a
+## scene's target, else the scene's usual one (a megablock's apartments, a campus's HQ).
+static func _site_or(c: Dictionary, dflt: String) -> String:
+	var site := String(c.p.get("site", ""))
+	var sites := RulesDB.gen("sites.json")
+	return site if site != "" and sites.has(site) and not site in PlotGen.NOT_ALONE else dflt
+
+
 # --- Scenes ----------------------------------------------------------------------
 
-## A site with its own size (sites.json `footprint: {w, d}` in squares along / into the entrance
-## facade, `floors: [min, max]`) sizes a lone building's map to it: the plot plus the street and
-## alley. Whatever the caller sets explicitly wins.
+## A lone building's plot (PlotGen.plan): the site's own footprint (sites.json `footprint: {w, d}`
+## in squares along / into the entrance facade) and storeys (`floors: [min, max]`), and what the
+## book's Specific Locations tables put round it, size the map. Whatever the caller sets explicitly
+## wins (an explicit w or h keeps the classic plot).
 static func _site_size(dice: Dice, p: Dictionary, overrides: Dictionary) -> void:
-	var sdef: Dictionary = RulesDB.gen("sites.json").get(String(p.get("site", "corp_office")), {})
-	if sdef.has("footprint") and not overrides.has("w") and not overrides.has("h"):
-		var fw: Array = sdef.footprint.w
-		var fd: Array = sdef.footprint.d
-		p.w = dice.rng.randi_range(int(fw[0]), int(fw[1])) + 3
-		p.h = dice.rng.randi_range(int(fd[0]), int(fd[1])) + 3
-	if sdef.has("floors") and not overrides.has("floors") and int(p.get("verticality", 1)) > 0:
-		p.floors = dice.rng.randi_range(int(sdef.floors[0]), int(sdef.floors[1]))
+	PlotGen.plan(dice, p, overrides)
 
 
-## The original: one building on a street corner (street south, alley east).
+## One building on its plot (PlotGen.build), or the classic plot when the caller fixed the map's
+## size: the street south, an alley east.
 static func _lone_building(c: Dictionary) -> void:
 	var m: TacMap = c.m
+	if not bool((c.p.get("plot", {}) as Dictionary).get("classic", false)) and (c.p.get("plot", {}) as Dictionary).has("W"):
+		PlotGen.build(c)
+		return
 	ground(c, Rect2i(0, m.h - 3, m.w, 3), G.ASPHALT)
 	ground(c, Rect2i(m.w - 3, 0, 3, m.h), G.GRAVEL)
 	building(c, Rect2i(0, 0, m.w - 3, m.h - 3), String(c.p.get("site", "corp_office")), int(c.p.floors), int(c.p.security), true, TacMap.Zone.PUBLIC, "S")
@@ -923,7 +1042,7 @@ static func _megablock(c: Dictionary) -> void:
 	road(c, Rect2i(m.w - 7, 0, 7, m.h - 7), false)
 	ground(c, Rect2i(0, 0, m.w - 7, m.h - 7), G.CONCRETE)
 	var tower := Rect2i(2, 2, m.w - 13, m.h / 2 - 2)
-	var tower_st := building(c, tower, "apartments", int(c.p.floors), int(c.p.security), true, TacMap.Zone.PUBLIC, "S")
+	var tower_st := building(c, tower, _site_or(c, "apartments"), int(c.p.floors), int(c.p.security), true, TacMap.Zone.PUBLIC, "S")
 	var shop := Rect2i(2, m.h - 7 - 12, 14, 11)
 	building(c, shop, "shop", 1, 0)
 	var sid := outdoor_structure(c, "courtyard", 0, Rect2i(0, tower.end.y, m.w - 7, m.h - 7 - tower.end.y))
@@ -935,6 +1054,8 @@ static func _megablock(c: Dictionary) -> void:
 		m.architectures[sid] = NetGen.generate(m, c.dice, sid)
 	related(c, tower_st.id, sid, 0.7)
 	curb_cars(c, Rect2i(0, m.h - 7, m.w - 7, 7), true)
+	# street furniture as cover on the pavements, by the street's band (plots.json street_props)
+	PlotGen.street_cover(c, Rect2i(0, 0, m.w, m.h), PlotGen.db().street_props.get(PlotGen.band_of(c.p), []))
 	spawn(c, Vector2i(0, m.h - 3))
 	spawn(c, Vector2i(m.w - 4, 0))
 
@@ -1114,7 +1235,7 @@ static func _corp_campus(c: Dictionary) -> void:
 		reserve(c, Rect2i(gate.x - 1, yy, 3, 1))
 	reserve(c, Rect2i(gate.x - 1, gate.y - 4, 3, 5))
 	var hq := Rect2i(grounds.position.x + 10, grounds.position.y + 3, grounds.size.x - 20, grounds.size.y / 2 - 2)
-	var hq_st := building(c, hq, "corp_hq", int(c.p.floors), sec, true, TacMap.Zone.PUBLIC, "S")
+	var hq_st := building(c, hq, _site_or(c, "corp_hq"), int(c.p.floors), sec, true, TacMap.Zone.PUBLIC, "S")
 	var svc := Rect2i(hq.end.x - 14, hq.end.y + 4, grounds.end.x - 3 - (hq.end.x - 14), 12)
 	var svc_st := building(c, svc, "warehouse", 2, maxi(sec - 1, 0), false, TacMap.Zone.PUBLIC)
 	skybridge(c, hq_st, svc_st)

@@ -13,7 +13,9 @@ const SIZE_PER_DIST := 0.62
 const LIFT := 0.12         ## the unit sits this share of `dist` above centre (the hotbar covers the bottom)
 const FIT_W := 0.62        ## share of the half-width that's clear of the HUD panels (left party, right margin)
 const FIT_H := 0.5         ## share of the half-height clear of the round box and the hotbar
-const MAX_DIST := 240.0     ## past the wheel's 160: a far deploy's opening is an overview of the whole approach
+const MAX_DIST := 240.0     ## past the wheel's 160: the farthest a fit (_fit) zooms out
+const OPEN_MAX := 56.0      ## the opening shot zooms out no farther (variety review: the badlands' opening was a washed-out top view of the whole map)
+const OPEN_LEAN := 0.15     ## past OPEN_MAX, how far (share of dist) the opening leans from the crew toward the door
 const CENTRED := 0.25      ## squares: closer than this is already centred (no pan)
 const CLIP_PAD := 12.0     ## metres the clip range reaches past the scene's bounds (units, fx and flyers stray)
 const PERSP_NEAR := 0.05   ## the perspective look's near plane (it can't see behind itself)
@@ -47,9 +49,12 @@ static func fits(p: Vector2, focus: Vector2, yaw: float, dist: float, aspect: fl
 
 
 ## The opening shot: {focus: Vector2, dist: float, yaw: float} framing `unit` (a square) and
-## `door` (a square) together, from `dist` out (never closer), zooming out up to MAX_DIST until
+## `door` (a square) together, from `dist` out (never closer), zooming out up to OPEN_MAX until
 ## both fit. A long way apart (a far deploy), the view turns by eighths of a turn from `yaw` to lay
-## the approach across the wide screen if that needs less zoom.
+## the approach across the wide screen if that needs less zoom; farther than OPEN_MAX can show
+## (the badlands' far start), it frames the crew and the ground ahead of them instead, turned so
+## the door lies up the screen and leaning that way as far as keeps the crew in frame (the door's
+## off-screen marker points the way).
 static func opening(unit: Vector2, door: Vector2, yaw: float, dist: float, aspect: float) -> Dictionary:
 	var best := {}
 	for k in 8:
@@ -57,7 +62,23 @@ static func opening(unit: Vector2, door: Vector2, yaw: float, dist: float, aspec
 		var f := _fit(unit + Vector2(0.5, 0.5), door + Vector2(0.5, 0.5), y, dist, aspect)
 		if best.is_empty() or float(f.dist) < float(best.dist) - 0.01:
 			best = f
-	return best
+	if float(best.dist) <= maxf(dist, OPEN_MAX):
+		return best
+	var u := unit + Vector2(0.5, 0.5)
+	var to := door - unit
+	var by := yaw
+	for k in 8:   # the eighth of a turn that puts the door most nearly straight up the screen
+		var y := wrapf(yaw + 45.0 * k, 0.0, 360.0)
+		if fwd(y).dot(to) > fwd(by).dot(to) + 0.001:
+			by = y
+	var d := maxf(dist, OPEN_MAX)
+	var focus := unit_focus(unit, by, d)
+	var step := to.normalized()
+	for i in int(d * OPEN_LEAN):   # lean toward the door, the crew kept well clear of the hotbar
+		if not fits(u, focus + step, by, d, aspect * 0.8):
+			break
+		focus += step
+	return {"focus": focus, "dist": d, "yaw": by}
 
 
 static func _fit(u: Vector2, dr: Vector2, yaw: float, dist: float, aspect: float) -> Dictionary:

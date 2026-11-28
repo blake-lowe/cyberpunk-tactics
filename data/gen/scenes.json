@@ -1,5 +1,5 @@
 {
- "_doc": "Scene types for SceneGen. params override MapGen.DEFAULTS (w/h in squares of 2 m; floors = tallest structure). A scene's turrets: {\"<security>\": chance} is at least the chance for every building's turrets (Furnish.has_turrets: the corporate campus, where military locations play, is armed). params.deploy: where the crew starts (SceneGen._deploy_zone): \"near\" a short walk from the target building's street door (across the street), or \"far\" at the street spawn farthest from it (open ground and stealth approaches); a set piece's params can override it. The planner code lives in src/gen/scene_gen.gd.",
+ "_doc": "Scene types for SceneGen. params override MapGen.DEFAULTS (w/h in squares of 2 m; floors = tallest structure). A scene's turrets: {\"<security>\": chance} is at least the chance for every building's turrets (Furnish.has_turrets: the corporate campus, where military locations play, is armed). params.deploy: where the crew starts (SceneGen._deploy_zone): \"near\" a short walk from the target building's street door (across the street), or \"far\" at the street spawn farthest from it (open ground and stealth approaches); a set piece's params can override it. params.entries: weights for the way in of a near start that the caller did not set (front: across the street from the main door, side: by a side or back door, fire_escape: at the foot of the target's fire escape to the roof; SceneGen._deploy_zone; a lone building takes them from data/gen/plots.json). params.exit_elsewhere: the chance the extraction zone is another street exit, not the deploy zone (SceneGen._exit_zone; GigSetup.apply_exit). The planner code lives in src/gen/scene_gen.gd.",
  "skirmish": {
   "name": "Skirmish",
   "desc": "Small test map for greybox and visual work: one two-storey bar on a street, a back alley, a few crates. Guards start close.",
@@ -14,8 +14,10 @@
  },
  "lone_building": {
   "name": "Lone building",
+  "desc": "One target building on its own plot (PlotGen): its site's footprint and storeys, the street on any side, a corner lot, a forecourt, neighbours and yards rolled from the book's Specific Locations tables (data/gen/plots.json), street furniture as cover.",
   "params": {
    "deploy": "near",
+   "exit_elsewhere": 0.5,
    "w": 40,
    "h": 32,
    "floors": 2
@@ -26,6 +28,8 @@
   "desc": "A few city blocks from the mixed-residential profile: grid with the odd diagonal or curve, mixed buildings and lots.",
   "params": {
    "deploy": "near",
+   "entries": {"front": 6, "side": 3, "fire_escape": 1},
+   "exit_elsewhere": 0.4,
    "w": 88,
    "h": 64,
    "floors": 3,
@@ -37,6 +41,8 @@
   "desc": "Apartment tower over a courtyard, parking and a corner shop.",
   "params": {
    "deploy": "near",
+   "entries": {"front": 6, "side": 3, "fire_escape": 1},
+   "exit_elsewhere": 0.4,
    "w": 84,
    "h": 60,
    "floors": 3
@@ -101,6 +107,8 @@
   "desc": "Any Night City neighbourhood profile from data/gen/districts.json (params.profile).",
   "params": {
    "deploy": "near",
+   "entries": {"front": 6, "side": 3, "fire_escape": 1},
+   "exit_elsewhere": 0.4,
    "w": 120,
    "h": 90,
    "floors": 3,
