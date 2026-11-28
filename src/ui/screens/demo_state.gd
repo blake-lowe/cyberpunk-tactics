@@ -78,15 +78,19 @@ static func make() -> Campaign:
 		g["pay"] = int((g.get("payment", {}) as Dictionary).get("base", g.get("pay", 0)))
 		MissionBuilder.payment_step(dice, g, String(kinds[i]), func(v: int) -> Array: return c.goods_pool(v))
 	# ... and the shapes a job can take (Campaign.shape): one stealth-only, one with a window.
-	if ordinary.size() >= 2 and not ordinary.any(func(g): return bool(g.get("stealth_only", false))):
-		ordinary[0].erase("deadline")
-		ordinary[0]["stealth_only"] = true
-		ordinary[0]["pay"] = int(int(ordinary[0].pay) * 1.5)
-		if ordinary[0].get("payment") is Dictionary:
-			ordinary[0].payment["eb"] = ordinary[0].pay
-	if ordinary.size() >= 2 and not ordinary.any(func(g): return g.get("deadline") is Dictionary):
-		ordinary[1].erase("stealth_only")
-		ordinary[1]["deadline"] = {"rounds": 8, "bonus": int(int(ordinary[1].pay) * 0.4)}
+	# Only an offer whose objective may be stealth-only takes that shape (a loud job never is).
+	var quiet: Array = (RulesDB.gen("gigs.json").get("shapes", {}).get("stealth_only", {}) as Dictionary).get("objectives", [])
+	var sneaky := ordinary.filter(func(g): return Campaign.objective_for(g) in quiet)
+	if not sneaky.is_empty() and not ordinary.any(func(g): return bool(g.get("stealth_only", false))):
+		var so: Dictionary = sneaky[0]
+		so.erase("deadline")
+		so["stealth_only"] = true
+		so["pay"] = int(int(so.pay) * 1.5)
+		if so.get("payment") is Dictionary:
+			so.payment["eb"] = so.pay
+	var rest := ordinary.filter(func(g): return not bool(g.get("stealth_only", false)))
+	if not rest.is_empty() and not ordinary.any(func(g): return g.get("deadline") is Dictionary):
+		rest[0]["deadline"] = {"rounds": 8, "bonus": int(int(rest[0].pay) * 0.4)}
 	c.intel = 1
 	c.foresee()
 	for l in report(c).leads:   # the sample debrief's leads, kept in storage

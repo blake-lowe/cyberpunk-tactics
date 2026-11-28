@@ -209,3 +209,12 @@ func test_v23_offers_gain_their_shape_fields() -> void:
 	assert_eq(out.board[1].deadline, null, "a deadline in another shape is dropped")
 	assert_true(bool(out.board[2].stealth_only))
 	assert_eq(int(out.board[2].deadline.rounds), 8, "a good one is kept")
+
+
+func test_demo_board_stealth_only_is_never_a_loud_job() -> void:
+	var quiet: Array = (RulesDB.gen("gigs.json").get("shapes", {}).get("stealth_only", {}) as Dictionary).get("objectives", [])
+	var c := DemoState.make()
+	for g in c.board:
+		if bool(g.get("stealth_only", false)):
+			assert_true(Campaign.objective_for(g) in quiet, "stealth-only on a quiet objective, not %s" % Campaign.objective_for(g))
+			assert_false(g.get("deadline") is Dictionary, "never stealth-only and on the clock")
