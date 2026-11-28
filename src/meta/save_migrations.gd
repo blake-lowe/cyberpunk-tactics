@@ -108,8 +108,13 @@ extends RefCounted
 ##     The campaign keeps the gigs played last, `recent` ({location, district, scene}: the board
 ##     weighs them down), which a v22 save starts without, and `famous_due`, the day the next
 ##     famous-place offer is due: a week after the save's day (the migration rolls no dice).
+## v24: mission shapes (owner, Wave 2; Campaign.shape). A board offer may be `stealth_only` (blown if
+##     the alarm goes up; its pay already carries the premium) and may carry a `deadline` ({rounds,
+##     bonus}: the crew can take it on the clock for the bonus) or null. A v23 offer is neither: it
+##     gains stealth_only false and deadline null, and plays as it was offered. A deadline in any
+##     other shape is dropped to null.
 
-const CURRENT := 23
+const CURRENT := 24
 
 
 ## Upgrade `d` (a parsed save) to CURRENT. Returns {} for a save from a newer build, which this
@@ -143,6 +148,7 @@ static func migrate(d: Dictionary) -> Dictionary:
 			20: _v20_to_v21(d)
 			21: _v21_to_v22(d)
 			22: _v22_to_v23(d)
+			23: _v23_to_v24(d)
 		v += 1
 		d["version"] = v
 	return d
@@ -441,3 +447,14 @@ static func _v22_to_v23(d: Dictionary) -> void:
 		d["recent"] = []
 	if not d.has("famous_due"):
 		d["famous_due"] = int(d.get("day", 1)) + 7
+
+
+static func _v23_to_v24(d: Dictionary) -> void:
+	for g in d.get("board", []):
+		if not g is Dictionary:
+			continue
+		if not (g as Dictionary).has("stealth_only"):
+			g["stealth_only"] = false
+		var dl: Variant = g.get("deadline")
+		if not (dl is Dictionary and (dl as Dictionary).has("rounds") and (dl as Dictionary).has("bonus")):
+			g["deadline"] = null

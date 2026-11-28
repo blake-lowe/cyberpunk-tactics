@@ -227,6 +227,7 @@ func _fill_board(g: Dictionary, used: Dictionary) -> void:
 ## shuffled order. Places whose map type is in `avoid` are passed over. {} if nothing fits.
 func _new_offer(g: Dictionary, known: int, used: Dictionary, avoid: Dictionary = {}) -> Dictionary:
 	var mt := MissionBuilder.roll_mission(dice)
+	mt = _escort_boost(g, mt)
 	var kind := MissionBuilder.kind_of(mt)
 	var sec := _roll_security(g, known)
 	var gig := _city_offer(g, kind, sec, known, used, mt, avoid)
@@ -244,6 +245,21 @@ func _new_offer(g: Dictionary, known: int, used: Dictionary, avoid: Dictionary =
 	if gig.is_empty() and avoid.is_empty():
 		push_warning("refresh_board: no canon place for any job at security %d" % sec)
 	return gig
+
+
+## HOUSE-RULE (owner, Wave 2: more escorts through a neighbourhood; gigs.json shapes.escort): a
+## mission roll that isn't an escort becomes one at `boost`, rolled again among the book's escort rows
+## (SPM p.72). On dice of their own (the campaign's seed, day, the board's size and the first roll),
+## so the campaign's dice run as before.
+func _escort_boost(g: Dictionary, mt: Dictionary) -> Dictionary:
+	var es: Dictionary = (g.get("shapes", {}) as Dictionary).get("escort", {})
+	if mt.is_empty() or MissionBuilder.kind_of(mt) == "escort" or float(es.get("boost", 0.0)) <= 0.0:
+		return mt
+	var side := Dice.new(hash([seed_value, day, board.size(), int(mt.get("roll", 0)), "escort"]))
+	if side.rng.randf() >= float(es.boost):
+		return mt
+	var e2 := MissionBuilder.roll_mission(side, "escort")
+	return e2 if not e2.is_empty() else mt
 
 
 ## Every board offers at least two kinds of map (owner, Wave 1): when all its offers play the same
@@ -315,6 +331,8 @@ func _offer_at(g: Dictionary, lid: String, kind: String, sec: int, known: int, m
 		"faction": fid, "location": lid, "district": did, "hook": hook,
 		"security": level, "pay": int(int(g.pay[str(level)]) * pay_mult), "seed": dice.rng.randi_range(1, 99999)}
 	gig.merge(_place_of(l))
+	if kind == "escort":
+		_escort_route(gig, did)
 	gig["mood"] = gig_mood(int(gig.seed), did, String(gig.scene))   # its weather (Atmosphere, NCW odds)
 	gig.merge(codes_for(gig, did), true)
 	if not mt.is_empty():
@@ -326,7 +344,50 @@ func _offer_at(g: Dictionary, lid: String, kind: String, sec: int, known: int, m
 	gig["title"] = "%s: %s" % [String(gig.mission.get("label", kind.capitalize())), String(l.name)]
 	gig["blurb"] = "%s has work at %s (%s): %s" % [String(gig.fixer), String(l.name), where, pitch]
 	gig["hour"] = offer_hour(gig)
+	if force_level <= 0:   # a famous place's job keeps its own terms
+		shape(gig)
 	return gig
+
+
+## HOUSE-RULE (gigs.json shapes.escort): an escort plays the streets round its place `route` of the
+## time: a neighbourhood of its district's profile (a street block for street_profiles), the client
+## walked across it to the far side (Escort's through mode). Not a famous place's own recipe or a
+## tower. On dice of the offer's seed.
+func _escort_route(gig: Dictionary, did: String) -> void:
+	var es: Dictionary = (RulesDB.gen("gigs.json").get("shapes", {}) as Dictionary).get("escort", {})
+	if String(gig.get("setpiece", "")) != "" or String(gig.get("tower", "")) != "":
+		return
+	var prof := String(World.district(did).get("profile", ""))
+	if prof == "" or Dice.new(int(gig.seed) * 17 + 3).rng.randf() >= float(es.get("route", 0.0)):
+		return
+	gig["scene"] = "street_block" if prof in (es.get("street_profiles", []) as Array) else "neighborhood"
+	gig["profile"] = prof
+
+
+## The offer's shape (HOUSE-RULE, owner Wave 2: gigs.json shapes), on dice of its own seed: a
+## stealth-only job (`stealth_only`: blown the moment the alarm goes up; pay x pay_mult), or one the
+## crew may take on the clock (`deadline` {rounds, bonus}: TAKE ON THE CLOCK, accept(i, true)), or
+## neither. Never at a set piece or a tower.
+static func shape(gig: Dictionary) -> void:
+	var sh: Dictionary = RulesDB.gen("gigs.json").get("shapes", {})
+	if String(gig.get("setpiece", "")) != "" or String(gig.get("tower", "")) != "" or bool(gig.get("unique", false)):
+		return
+	var d := Dice.new(int(gig.get("seed", 1)) * 29 + 11)
+	var ob := objective_for(gig)
+	var so: Dictionary = sh.get("stealth_only", {})
+	var a := d.rng.randf()
+	var b := d.rng.randf()
+	if ob in (so.get("objectives", []) as Array) and a < float(so.get("chance", 0.0)):
+		gig["stealth_only"] = true
+		gig["pay"] = int(round(int(gig.get("pay", 0)) * float(so.get("pay_mult", 1.0))))
+		if gig.get("payment") is Dictionary and (gig.payment as Dictionary).has("eb"):   # the eb part carries the premium (the rate, `base`, stays the job's)
+			gig.payment["eb"] = gig.pay
+		return
+	var dl: Dictionary = sh.get("deadline", {})
+	if ob in (dl.get("objectives", []) as Array) and b < float(dl.get("chance", 0.0)):
+		var rr: Dictionary = dl.get("rounds", {})
+		var n := int(rr.get(played_scene(gig), rr.get("default", 10))) + int(dl.get("per_security", 0)) * (clampi(int(gig.get("security", 1)), 1, 3) - 1)
+		gig["deadline"] = {"rounds": n, "bonus": int(round(int(gig.get("pay", 0)) * float(dl.get("bonus", 0.0))))}
 
 
 ## The hour an offer's job happens (gigs.json hours): one of Single Player Mode's three times of
@@ -650,6 +711,10 @@ static func code_label(gig: Dictionary) -> String:
 ## gig (Clocks, SPM p.25) and the offer's hidden plot twist (Twist, SPM p.75-76), if it has one.
 static func encounter_opts(gig: Dictionary) -> Dictionary:
 	var o := {"complications": true, "utilities": true, "clocks": "auto", "spots": true, "opposition": true}   # objective spots, site-sized opposition (Encounter.spots, opposition)
+	if bool(gig.get("stealth_only", false)):   # blown if the alarm goes up (Encounter.blow); the detection clock always runs
+		o["stealth_only"] = true
+	if bool(gig.get("timed", false)) and gig.get("deadline") is Dictionary:   # taken on the clock: the window (Clocks.add_window)
+		o["window"] = int(gig.deadline.get("rounds", 10))
 	if gig.get("twist") is Dictionary:
 		o["twist"] = (gig.twist as Dictionary).duplicate(true)
 	if gig.get("scene_event") is Dictionary:   # the street round it (SceneEvent), rolled when the gig started
@@ -1020,11 +1085,17 @@ static func _fill(s: String, slots: Dictionary) -> String:
 	return s
 
 
-## Take a gig: it becomes the active one (the tactical view builds the map from it).
-func accept(index: int) -> Dictionary:
+## Take a gig: it becomes the active one (the tactical view builds the map from it). `timed`: an
+## offer with a `deadline` taken on the clock (TAKE ON THE CLOCK: the window and its bonus); an
+## offer without one ignores it.
+func accept(index: int, timed := false) -> Dictionary:
 	if index < 0 or index >= board.size():
 		return {}
-	return _start_gig(board[index])
+	var g: Dictionary = board[index]
+	if timed and g.get("deadline") is Dictionary:
+		g = g.duplicate(true)
+		g["timed"] = true
+	return _start_gig(g)
 
 
 ## DEV ONLY (the CUSTOM GIG (DEV) card, developer mode): take the gig the builder's form makes
@@ -1200,6 +1271,11 @@ func resolve(e: Encounter) -> Dictionary:
 			report.hurt.append(c.display_name)
 	if won:
 		report.pay = int(gig.get("pay", 0))
+	report["blown"] = e.blown
+	report["window"] = e.window_state
+	if won and e.window_state == "met" and gig.get("deadline") is Dictionary:   # done inside the window: the bonus on top
+		report["window_bonus"] = int(gig.deadline.get("bonus", 0))
+		report.pay += int(report.window_bonus)
 	eb += report.pay
 	report["shields"] = _replace_popup_shields()
 	report["backups"] = _restore_backups()

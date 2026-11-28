@@ -293,32 +293,79 @@ static func _n(e: Encounter, v: Variant) -> int:
 
 
 ## People arrive: on the opposition's side, a rival crew at war with everyone, or a stranger
-## fighting beside the crew (an AI-run side allied to it, hostile to all who are hostile to it).
+## fighting beside the crew (an AI-run side allied to it, hostile to all who are hostile to it). A
+## gang war (Wrong Place, Wrong Time) is two of the district's gangs, each a side at war with
+## everyone, `n` each, coming in at two different edges of the map.
 static func _units(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
 	var side := String(spec.get("side", "opfor"))
 	var blocks: Array = spec.get("blocks", ["boosterganger"])
 	var rank := String(spec.get("rank", "Hostile"))
-	var n := _n(e, spec.get("n", [2, 3]))
 	var fid := e.post_faction
 	var team := Encounter.OPFOR
+	var gangs: Array = (World.district(e.district).get("gangs", []) as Array).filter(func(g): return World.has_faction(String(g)) and String(g) != e.opfor_faction and String(g) != e.post_faction)
+	var at := e.arrival_cell() if String(spec.get("at", "far")) == "far" else _deploy_cell(e)
 	match side:
 		"rival":
-			var gangs: Array = (World.district(e.district).get("gangs", []) as Array).filter(func(g): return World.has_faction(String(g)) and String(g) != e.opfor_faction and String(g) != e.post_faction)
 			fid = String(gangs[e.dice.d(gangs.size()) - 1]) if not gangs.is_empty() else "scavvers"
 			team = e.add_side(fid, "guard", false, {"at_war": true, "twist": true})
+		"gang_war":
+			var two: Array = []
+			var pool := gangs.duplicate()
+			for i in 2:
+				if pool.is_empty():
+					pool = ["scavvers", "maelstrom", "tyger_claws"].filter(func(g): return World.has_faction(String(g)) and not String(g) in two and String(g) != e.post_faction)
+				var g: String = String(pool[e.dice.d(pool.size()) - 1])
+				pool.erase(g)
+				two.append(g)
+			if at.x < 0:
+				out.skipped.append("units")
+				return
+			var other := _far_from(e, at)
+			var ids := []
+			var names := []
+			for i in two.size():
+				var tm := e.add_side(String(two[i]), "guard", false, {"at_war": true, "twist": true})
+				var got := _arrive(e, spec, blocks, rank, String(two[i]), tm, at if i == 0 else other)
+				ids.append_array(got)
+				if not got.is_empty():
+					names.append(World.display_name(String(two[i])))
+			if ids.is_empty():
+				out.skipped.append("units")
+				return
+			out.applied.append("units")
+			out.units.append_array(ids)
+			out.lines.append("A gang war breaks out: %s, hostile to everyone." % " and ".join(names))
+			e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": "GANG WAR"})
+			return
 		"ally":
 			fid = "locals"
 			team = e.add_side(fid, "guard", false, {"twist": true, "ally": true})
-			for s in e.sides.size():
-				if s != team and e.hostile(s, Encounter.CREW):
-					e.set_relation(team, s, "hostile")
+			for s2 in e.sides.size():
+				if s2 != team and e.hostile(s2, Encounter.CREW):
+					e.set_relation(team, s2, "hostile")
 			e.set_relation(team, Encounter.CREW, "ally")
-	var at := e.arrival_cell() if String(spec.get("at", "far")) == "far" else _deploy_cell(e)
 	if at.x < 0:
 		out.skipped.append("units")
 		return
+	var ids := _arrive(e, spec, blocks, rank, fid, team, at)
+	if ids.is_empty():
+		out.skipped.append("units")
+		return
+	out.applied.append("units")
+	out.units.append_array(ids)
+	var who := {"opfor": "%d %ss for %s arrive" % [ids.size(), rank.to_lower(), World.display_name(e.post_faction)],
+		"rival": "A rival crew of %d (%s) is after the same prize, hostile to everyone" % [ids.size(), World.display_name(fid)],
+		"ally": "A stranger joins the crew's side"}
+	out.lines.append(String(who.get(side, "%d more arrive" % ids.size())) + ".")
+	e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": rank.to_upper() + ("S" if ids.size() > 1 else "")})
+
+
+## `spec.n` people of `fid` on side `team` step onto the map round `at`, alerted and in the
+## initiative order. Returns their unit ids.
+static func _arrive(e: Encounter, spec: Dictionary, blocks: Array, rank: String, fid: String, team: int, at: Vector3i) -> Array:
+	var n := _n(e, spec.get("n", [2, 3]))
 	var reach: Dictionary = e._keys(func(): return e.nav.reachable(at, 6, e.occupied()))
-	var cells: Array = reach.keys().filter(func(v): return v.z == at.z)
+	var cells: Array = reach.keys().filter(func(v): return v.z == at.z and not e.m.hazard(v) in Hazards.HARMFUL)
 	cells.sort_custom(func(a, b): return int(reach[a]) < int(reach[b]))
 	var ids := []
 	for i in mini(n, cells.size()):
@@ -332,16 +379,23 @@ static func _units(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
 		u["twist"] = true
 		e.init.add(c)
 		ids.append(u.id)
-	if ids.is_empty():
-		out.skipped.append("units")
-		return
-	out.applied.append("units")
-	out.units.append_array(ids)
-	var who := {"opfor": "%d %ss for %s arrive" % [ids.size(), rank.to_lower(), World.display_name(e.post_faction)],
-		"rival": "A rival crew of %d (%s) is after the same prize, hostile to everyone" % [ids.size(), World.display_name(fid)],
-		"ally": "A stranger joins the crew's side"}
-	out.lines.append(String(who.get(side, "%d more arrive" % ids.size())) + ".")
-	e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": rank.to_upper() + ("S" if ids.size() > 1 else "")})
+	return ids
+
+
+## A second way onto the map for a gang war's other side: the street-level map entry farthest from
+## `a` (its walk), else `a` itself.
+static func _far_from(e: Encounter, a: Vector3i) -> Vector3i:
+	var field: Dictionary = e._keys(func(): return e.nav.distance_field([a], {}, 4000))
+	var best := a
+	var bd := -1
+	for en in e.m.entrances:
+		if String(en.get("kind", "")) == "door":
+			continue
+		var v := Vector3i(en.pos.x, en.pos.y, int(en.get("floor", e.m.street)))
+		if field.has(v) and int(field[v]) > bd and not e.occupied().has(v):
+			bd = int(field[v])
+			best = v
+	return best
 
 
 static func _deploy_cell(e: Encounter) -> Vector3i:

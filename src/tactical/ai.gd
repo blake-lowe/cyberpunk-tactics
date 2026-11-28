@@ -11,6 +11,11 @@ const MIN_CHANCE := 0.15
 static func act(e: Encounter, u: Dictionary) -> void:
 	if u.c.touching and e.turn != null and u == e.cur:   # the fight's on: the Tactile Boost's hand comes off the wall (free, p.359)
 		e.use_chrome("tactile_boost")
+	if out_of_harm(e, u):   # standing in flames, a hot zone or fumes: step out first (the Move Action)
+		if put_out(e, u):
+			return
+		_fight(e, u)
+		return
 	if put_out(e, u):   # the Action's gone on the flames: the Move Action is still theirs
 		_advance(e, u)
 		return
@@ -31,6 +36,8 @@ static func put_out(e: Encounter, u: Dictionary) -> bool:
 	var c: Combatant = u.c
 	if c.burning <= 0 or e.turn == null or not e.turn.action_available or e.turn.psychotic or u.has("turret"):
 		return false
+	if e.m.hazard(u.pos) == "fire":
+		return false   # still in the flames: they'd catch again at the end of the Turn (Hazards)
 	var sensible := c.hp <= c.burning * 3 or c.weapons.is_empty()
 	if not sensible:
 		var w: Weapon = c.weapons[0]
@@ -78,7 +85,8 @@ static func _grapple_first(e: Encounter, u: Dictionary) -> bool:
 			return false
 		if not e.turn.action_available:
 			return false
-		if t.c.hp > 1 and t.c.hp <= c.stat("BODY"):
+		var worst: float = float(e.throw_squares(t).values().reduce(func(a, b): return maxf(float(a), float(b)), 0.0)) if e.turn.action_available else 0.0
+		if (t.c.hp > 1 and t.c.hp <= c.stat("BODY")) or float(worst) >= 20.0:   # it puts them down, or into a hazard or off a ledge
 			e.throw_foe()
 		else:
 			e.choke()
@@ -94,6 +102,29 @@ static func _grapple_first(e: Encounter, u: Dictionary) -> bool:
 			e.grapple(f)
 			return true
 	return false
+
+
+## Standing in a hazard that hurts (Hazards): spend the Move Action walking to the nearest square
+## that doesn't, toward the foes when it can. True if they moved.
+static func out_of_harm(e: Encounter, u: Dictionary) -> bool:
+	if e.turn == null or not e.turn.can_move() or u.has("turret") or not Hazards.hurts(u.c, e.m.hazard(u.pos)):
+		return false
+	var opts := e.move_options()
+	var harm := Hazards.avoid_for(e, u)
+	var foes := _enemies(e, u)
+	var field: Dictionary = {} if foes.is_empty() else e._with_locks(func(): return e.nav.distance_field(foes.map(func(f): return f.pos), {}, 400))
+	var best := Vector3i(-1, -1, -1)
+	var bs := INF
+	for cell in opts:
+		if harm.has(cell):
+			continue
+		var sc := float(opts[cell]) + float(field.get(cell, 0)) * 0.25
+		if sc < bs:
+			bs = sc
+			best = cell
+	if best.x < 0:
+		return false
+	return e.move_to(best)
 
 
 static func _has_one_hander(c: Combatant) -> bool:
@@ -360,6 +391,7 @@ static func _advance(e: Encounter, u: Dictionary) -> void:
 	if foes.is_empty() or not e.turn.can_move():
 		return
 	var opts := e.move_options()
+	var harm := Hazards.avoid_for(e, u)   # never end the move in the flames, a hot zone or fumes when there's another square
 	# Walking distance to the nearest foe (not straight-line), so walls don't trap the AI.
 	var field: Dictionary = e._with_locks(func(): return e.nav.distance_field(foes.map(func(f): return f.pos), {}))
 	var best: Vector3i = u.pos
@@ -375,7 +407,7 @@ static func _advance(e: Encounter, u: Dictionary) -> void:
 		for f in foes:
 			if f.pos.z == cell.z and Vector2(cell.x - f.pos.x, cell.y - f.pos.y).length() < 25 and e.los.trace(f.pos, cell).clear and not covered:
 				exposed += 0.5 if e.smoke.on_line(f.pos, cell) and not f.c.sees_through_obscurement() else 1.0
-		var score := -dmin + (8.0 if sees else 0.0) + e.obj.ai_pull(u, cell)
+		var score := -dmin + (8.0 if sees else 0.0) + e.obj.ai_pull(u, cell) - float(harm.get(cell, 0.0)) * 2.0
 		if not u.get("reckless", false):   # a complication's reckless unit or wild charge ignores cover
 			score += (5.0 if covered else 0.0) - exposed * 2.0
 		if score > best_score:
@@ -661,9 +693,11 @@ static func _go_toward(e: Encounter, u: Dictionary, goal: Vector3i) -> void:
 	var field: Dictionary = e._with_locks(func(): return e.nav.distance_field([goal], {}, 4000))
 	var budget: int = e.turn.squares_available() + (e.turn.run_squares() if e.turn.action_available else 0)
 	var opts: Dictionary = e._with_locks(func(): return e.nav.reachable(u.pos, budget, e._blocking(u)))
+	var harm := Hazards.avoid_for(e, u)
 	var best: Vector3i = u.pos
+	var cost := func(c: Vector3i) -> float: return float(field.get(c, 9999)) + float(harm.get(c, 0.0)) * 2.0
 	for cell in opts:
-		if int(field.get(cell, 9999)) < int(field.get(best, 9999)) and not e.occupied(u).has(cell):
+		if float(cost.call(cell)) < float(cost.call(best)) and not e.occupied(u).has(cell):
 			best = cell
 	if best != u.pos:
 		e.move_to(best, true)

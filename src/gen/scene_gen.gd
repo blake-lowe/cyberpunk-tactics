@@ -72,6 +72,7 @@ static func generate(seed_value: int, scene: String, overrides: Dictionary = {})
 		if st.target and m.architectures.has(st.id):
 			m.architecture = m.architectures[st.id]
 			m.algorithm = st.get("algorithm", scene) if scene == "lone_building" else scene
+	HazardGen.run(m)   # fires, floods, hot zones, spills and dead floors: last, on dice of their own
 	return m
 
 

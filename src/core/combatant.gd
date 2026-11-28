@@ -784,9 +784,11 @@ static func roll_hl(dice: Dice, expr: String) -> int:
 ##   loud_noise  dangerously loud noises (a flashbang's Damaged Ear, the Shrieker): Level Damper (p.361),
 ##               Auto Level Dampening Ear Protectors (p.352)
 ##   inhaled     toxic gasses and fumes, anything that must be inhaled (a poison or biotoxin grenade's
-##               cloud): Nasal Filters, Independent Air Supply (p.363), Anti-Smog Breathing Mask (p.352)
+##               cloud, a toxic spill's fumes): Nasal Filters, Independent Air Supply (p.363), Anti-Smog
+##               Breathing Mask (p.352)
+##   radiation   a hot zone (p.181, Hazards): the Radiation Suit (p.339)
 ## Teargas isn't one: it works on "anyone with meat eyes" (p.347), so only two Cybereyes stop it.
-const HAZARDS: Array[String] = ["flash", "loud_noise", "inhaled"]
+const HAZARDS: Array[String] = ["flash", "loud_noise", "inhaled", "radiation"]
 
 
 ## Immune to `hazard` (HAZARDS): working chrome whose fx "immune" lists it, or a carried utility
@@ -839,6 +841,13 @@ func climbs_free() -> bool:
 ## square, p.169): Nav prices a jump like a walk for them.
 func jumps_free() -> bool:
 	return _cyber_fx().any(func(fx): return fx.get("jump_free", false))
+
+
+## Web Foot, both working: swimming costs no more than walking (p.366, "Negates movement penalty when
+## swimming"; swimming is 2 squares per square, p.169): Nav prices a flooded square (Hazards) like dry
+## ground for them.
+func swims_free() -> bool:
+	return _cyber_fx().any(func(fx): return fx.get("swim_free", false))
 
 
 ## Extra squares a Run gives (TurnState.run): Skate Foot's +6 m/yds "when using Run Action" (p.366),

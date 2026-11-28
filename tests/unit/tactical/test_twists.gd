@@ -3,8 +3,8 @@ extends TestCase
 ## (the Oracle, HOUSE-RULE by security level), each played row's fx, when it springs, the dev
 ## builder's field and flag, the save, and the debrief.
 
-const PLAYED := ["hired_muscle", "no_way_back", "police_sting", "target_escapes", "target_fights_back",
-	"too_much_heat", "trap_location", "unexpected_ally", "unexpected_detour", "unexpected_rival", "unexpected_weather"]
+const PLAYED := ["all_out_attack", "gig_gets_leaked", "hired_muscle", "no_way_back", "police_sting", "rogue_edgerunner", "target_escapes", "target_fights_back",
+	"too_much_heat", "trap_location", "unexpected_ally", "unexpected_detour", "unexpected_rival", "unexpected_weather", "wrong_place_wrong_time"]
 
 static var _maps := {}
 

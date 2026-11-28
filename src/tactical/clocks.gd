@@ -13,6 +13,10 @@ extends RefCounted
 ##   Consequence (two or more dice on the last roll) the response comes one intensity step heavier.
 ##   Once the alarm is up some other way, it stops.
 ## - The Time Limit clock went with its plot twist (owner cut, twists.json time_limit: unmodelled).
+## - The window (HOUSE-RULE, owner Wave 2: a gig taken on the clock, gigs.json shapes.deadline): a
+##   fuse of one die a round (Clock.fuse). The job's main part done inside it closes it, the bonus
+##   kept (Encounter.window_state "met"); when it burns out first the bonus is gone and the site's
+##   security cycles back up: the alarm, with the response one step heavier ("missed"). Never a loss.
 ##
 ## Trigger kinds (Encounter calls trigger()): round, failed_stealth, failed_tech, room_time,
 ## body_seen, noise, objective. Rate limits are per kind: see clocks.json `_triggers`.
@@ -66,6 +70,29 @@ static func start(e: Encounter, force: Variant = "auto") -> void:
 		e.clocks.append(c)
 
 
+## The job's window (a gig taken on the clock): `rounds` dice, one burning each round. Returns it.
+static func add_window(e: Encounter, rounds: int) -> Clock:
+	var d: Dictionary = db().get("window", {})
+	var c := Clock.make("window", maxi(1, rounds), [1], false, d.get("triggers", ["round"]), String(d.get("label", "WINDOW")))
+	c.fuse = true
+	c.meta["event"] = "window"
+	e.clocks.append(c)
+	e.window_state = "open"
+	e.say("The window is %d rounds. Get the job done inside it." % c.size)
+	return c
+
+
+## The job's main part is done (Objective.near_done) while the window is open: it closes, the bonus kept.
+static func check_window(e: Encounter) -> void:
+	var c := get_clock(e, "window")
+	if c == null or not c.running() or e.obj == null or not e.obj.near_done():
+		return
+	c.stop()
+	e.window_state = "met"
+	e.say("Done inside the window. The bonus is yours.")
+	e.events.append({"type": "clock_stop", "unit": _anchor(e), "clock": c.id})
+
+
 ## Add a clock mid-gig (a plot twist's `clock` fx). Returns it.
 static func add(e: Encounter, id: String) -> Clock:
 	var have := get_clock(e, id)
@@ -97,6 +124,8 @@ static func trigger(e: Encounter, kind: String, uid := -1, why := "", forced: Ar
 		var c: Clock = c0
 		if not c.running() or not kind in c.triggers:
 			continue
+		if c.fuse and kind == "round" and e.init != null and e.init.round_num <= 1:
+			continue   # a window burns as each round passes: none has yet at the first
 		var key := _limit_key(e, c, kind, uid)
 		if not key.is_empty():
 			if e._clock_hits.has(key):
@@ -139,6 +168,13 @@ static func _empty(e: Encounter, c: Clock) -> void:
 		"alarm":
 			e.say("The detection clock runs out.")
 			raise_alarm(e, c.escalated)
+		"window":
+			e.window_state = "missed"
+			e.say("The window closes. The bonus is gone, and the site's security is coming back up.")
+			if e.alarm < 2:
+				raise_alarm(e, true, WINDOW_WHY)
+			else:
+				escalate(e)
 		_:
 			e.say("%s clock: time's up." % c.label.capitalize())
 
@@ -148,9 +184,10 @@ static func _empty(e: Encounter, c: Clock) -> void:
 ## them would (Encounter.call_it_in: the site's code rolls, the response timer starts). With
 ## `escalated` (Degrees of Consequence) the responses it plans come one intensity step heavier.
 const ALARM_WHY := "DETECTION CLOCK RAN OUT"   ## the alarm's cause (Encounter.alarm_cause) when the clock empties
+const WINDOW_WHY := "THE WINDOW CLOSED"         ## ... when a gig's window burns out
 
 
-static func raise_alarm(e: Encounter, escalated := false) -> void:
+static func raise_alarm(e: Encounter, escalated := false, why := ALARM_WHY) -> void:
 	if e.alarm >= 2:
 		return
 	var rank := {"mini_boss": 3, "lieutenant": 2, "mook": 1}
@@ -169,17 +206,17 @@ static func raise_alarm(e: Encounter, escalated := false) -> void:
 			best = g
 	if best.is_empty():
 		e.alarm = 2
-		e._set_alarm_cause(ALARM_WHY)
+		e._set_alarm_cause(why)
 		e.say("The alarm goes up.")
 		e.events.append({"type": "alarm", "unit": _anchor(e), "rounds": -1, "clock": true})
 		return
 	if not best.alerted:
 		best.alerted = true
 		e.init.add(best.c)
-	e.call_it_in(best, ALARM_WHY)
+	e.call_it_in(best, why)
 	if e.alarm < 2:   # responses switched off (balance tests): the alarm still goes up
 		e.alarm = 2
-		e._set_alarm_cause(ALARM_WHY)
+		e._set_alarm_cause(why)
 	if escalated:
 		escalate(e)
 
@@ -351,6 +388,8 @@ static func reclaim(e: Encounter, c: Clock, why: String) -> int:
 ## The hover card for a clock: what it tracks, its triggers, what happens when it empties.
 static func tip(c: Clock) -> String:
 	var d: Dictionary = db().get(c.id, {})
+	if c.fuse:
+		return "%d of %d rounds left.\n%s" % [c.pool, c.size, String(d.get("tip", ""))]
 	var drop := " or ".join(c.drop_on.map(func(f): return str(f)))
 	var t := String(d.get("tip", "")).replace("{drop}", "a " + drop)
 	var head := "%d of %d dice left. A die goes on a %s.%s" % [c.pool, c.size, drop,

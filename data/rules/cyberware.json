@@ -1491,11 +1491,14 @@
    "hl_flat": 3,
    "cost": 500,
    "borgware": false,
+   "fx": {
+    "swim_free": true
+   },
    "host": "leg",
    "slots": 1,
    "needs": "cyberleg",
    "paired": true,
-   "unmodelled": true,
+   "summary": "Wade and swim through flooded ground at walking pace.",
    "cite": "CPR core p.115-116, p.364-367"
   },
   "hardened_shielding": {

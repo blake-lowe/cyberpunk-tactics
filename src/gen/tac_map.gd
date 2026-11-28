@@ -53,6 +53,13 @@ var connectors: Array[Dictionary] = []      ## {type, a: Vector3i, b: Vector3i}:
 var net_links: Array[Dictionary] = []       ## {a, a_node (socket), b, b_node}: sockets between structure NETs
 var posts: Array[Dictionary] = []           ## {floor, pos, structure, zone, kind}: guard positions
 var architecture: NetArchitecture = null    ## the target structure's NET (convenience)
+## Terrain hazards (HazardGen, data/gen/hazards.json; their rules are Hazards'): Vector3i(x, y, floor) →
+## kind ("water", "fire", "radiation", "toxic"), on walkable squares. Rebuilt from the seed with the
+## map, so never in to_dict.
+var hazards := {}
+## Storeys of a building with no power (HazardGen): Vector2i(structure id, floor) → true. Dark like a
+## blacked-out grid (Encounter.blacked_out).
+var dark_floors := {}
 
 ## Wall materials. fence: see-through, flimsy. rock: natural outcrop. Cover HP per material is
 ## resolved in M3 from the book's cover table (fence ≈ thin wood, rock ≈ thick stone).
@@ -314,6 +321,11 @@ func wall_cover(f: int, x: int, y: int) -> Dictionary:
 				return {"cover": true, "hp": SECURITY_DOOR_HP if d.security else DOOR_HP, "material": "steel" if d.security else "wood",
 					"blocks_los": true, "blocks_move": false}
 	return {}
+
+
+## The hazard on a square ("" none).
+func hazard(v: Vector3i) -> String:
+	return String(hazards.get(v, ""))
 
 
 func main_entrance() -> Dictionary:
