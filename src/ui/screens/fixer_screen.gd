@@ -82,13 +82,21 @@ func _focus_job(body: VBoxContainer) -> void:
 
 # --- Jobs -----------------------------------------------------------------------------------
 
+## Why the board can't be taken, and what to do: rest the wounded, or hire when nobody is left
+## (playtest: after the whole crew flatlined it said "Rest in the Bunks first").
+static func unfit_note(c: Campaign) -> String:
+	if c.alive_crew().is_empty():
+		return "Nobody's left on the crew. Hire a new one first."
+	return "Nobody on the crew is fit to work. Rest in the Bunks first."
+
+
 func _jobs(body: VBoxContainer) -> void:
 	var ready := camp.alive_crew().any(func(c): return c.can_act() and c.wound_state() < Combatant.Wound.MORTAL)
 	var head := UiKit.hbox(12)
 	head.add_child(UiKit.body("%d offers. Better gigs come with Reputation." % camp.board.size(), 15, Hud.DIM, false))
 	body.add_child(head)
 	if not ready:
-		body.add_child(UiKit.body("Nobody on the crew is fit to work. Rest in the Bunks first.", 16, Hud.RED))
+		body.add_child(UiKit.body(unfit_note(camp), 16, Hud.RED))
 	var list := UiKit.vbox(8)
 	for i in camp.board.size():
 		list.add_child(_gig_card(i, ready))

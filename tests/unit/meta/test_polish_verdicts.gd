@@ -81,3 +81,14 @@ func test_debrief_left_behind_is_short() -> void:
 		assert_true(texts.has("%d find%s left behind." % [n, "" if n == 1 else "s"]), "%d: %s" % [n, texts])
 		assert_false(texts.any(func(t): return String(t).contains("didn't get out")))
 		p.free()
+
+
+## Playtest: a crew that all flatlined was told to rest in the Bunks; it has to hire.
+func test_the_board_says_hire_when_the_crew_is_gone() -> void:
+	var c := Campaign.new_game(3)
+	assert_true(FixerScreen.unfit_note(c).contains("Rest"), "the wounded rest")
+	for m in c.crew:
+		m.dead = true
+	var note := FixerScreen.unfit_note(c)
+	assert_false(note.contains("Rest"), note)
+	assert_true(note.contains("Hire"), note)
