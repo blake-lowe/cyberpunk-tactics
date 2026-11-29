@@ -41,6 +41,19 @@ func test_a_planted_bug_is_no_charge() -> void:
 	assert_true(String(charge.toast).contains("GET CLEAR"))
 
 
+## Playtest: the target card showed an assault rifle's Autofire as "5d6 vs SP 11: ~7 through"; Autofire
+## rolls 2d6 times the margin, up to the weapon's multiplier (p.173).
+func test_the_damage_line_follows_the_attack() -> void:
+	var w := Weapon.from_id("assault_rifle")
+	var single: String = GREYBOX.damage_line(w, Attack.Mode.SINGLE, 11)
+	assert_true(single.begins_with("[code]5d6 vs SP 11"), single)
+	var auto: String = GREYBOX.damage_line(w, Attack.Mode.AUTOFIRE, 11)
+	assert_true(auto.contains("2d6 x1-%d" % w.autofire_mult()), auto)
+	assert_false(auto.contains("5d6"), auto)
+	var head: String = GREYBOX.damage_line(w, Attack.Mode.AIMED_HEAD, 11)
+	assert_true(head.contains("~13 through"), "a head shot doubles what gets through: " + head)
+
+
 func _obj_of(kind: String) -> Objective:
 	var m := SceneGen.generate(5, "lone_building", {"security": 1})
 	var dice := Dice.new(2)

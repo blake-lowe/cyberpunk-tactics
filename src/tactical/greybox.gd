@@ -7932,6 +7932,20 @@ func _hazard_line(v: Vector3i) -> String:
 	return "[color=#b4bec6]Pitch dark. -4 to spot or hit anyone standing here. Low light, infrared or UV optics see fine.[/color]"
 
 
+## The target card's damage line: the weapon's dice against the armour where the attack lands, and
+## about how much gets through. Autofire rolls 2d6 times what the attack beat the DV by, up to the
+## weapon's multiplier (CPR core p.173), not the weapon's own dice (playtest: an assault rifle's
+## autofire read "5d6 vs SP 11").
+static func damage_line(w: Weapon, mode: int, sp: int) -> String:
+	var stop := "  [color=#ff3b4f]armor will likely stop it[/color]"
+	if mode == Attack.Mode.AUTOFIRE:
+		var hi := w.autofire_mult()
+		var best := maxf(0.0, 7.0 * hi - sp)
+		return "[code]2d6 x1-%d vs SP %d: up to ~%d through[/code]" % [hi, sp, roundi(best)] + (stop if best < 1.0 else "")
+	var thru := maxf(0.0, w.dice() * 3.5 - sp) * (2.0 if mode == Attack.Mode.AIMED_HEAD else 1.0)
+	return "[code]%dd6 vs SP %d: ~%d through[/code]" % [w.dice(), sp, roundi(thru)] + (stop if thru < 1.0 else "")
+
+
 func _update_hover() -> void:
 	_aim = {}
 	hud.mode_pcts({})
@@ -8007,10 +8021,7 @@ func _update_hover() -> void:
 	else:
 		lines.append("[color=#ff3b4f]%s[/color]" % String(p.reason).capitalize())
 	# CPR armour often stops everything: show what the weapon averages through it
-	var loc := "head" if mode == Attack.Mode.AIMED_HEAD else "body"
-	var avg := w.dice() * 3.5
-	var thru := maxf(0.0, avg - c.sp(loc)) * (2.0 if loc == "head" else 1.0)
-	lines.append("[code]%dd6 vs SP %d: ~%d through[/code]" % [w.dice(), c.sp(loc), roundi(thru)] + ("  [color=#ff3b4f]armor will likely stop it[/color]" if thru < 1.0 else ""))
+	lines.append(damage_line(w, mode, c.sp("head" if mode == Attack.Mode.AIMED_HEAD else "body")))
 	lines.append(Hud.stat_block(c, false, _unit_conditions(t)))
 	var st := Hud.stance(enc, int(t.team))
 	var stc := Hud.stance_col(st)
