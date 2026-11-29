@@ -34,7 +34,7 @@ var stats := {"gigs": 0, "won": 0, "fled": 0, "lost": 0, "rounds": 0, "turret_un
 	"hid": 0, "fled_units": 0, "searched": 0, "finds": {}, "leads": 0,
 	"offers_seen": 0, "offers_twisted": 0, "twists_armed": 0, "twists_sprung": {}, "clock_gigs": 0, "clock_empty": 0, "clock_rolls": 0,
 	"clock_reclaimed": 0, "clock_escalated": 0, "alarm_gigs": 0, "street_gigs": 0, "streets": {}, "civs": 0,
-	"pitches": 0, "signed": 0, "met": 0, "met_read": 0, "enemy_hooks": 0, "hired_by": {}}
+	"pitches": 0, "signed": 0, "met": 0, "met_read": 0, "enemy_hooks": 0, "hired_by": {}, "wipes": {}}
 var _offers_seen := {}    ## offer ids counted for the twist rate
 
 var _ctx := ""            ## "seed 3 gig 2 (title)": prefixed to failures
@@ -88,7 +88,24 @@ func run_campaign(seed_value: int, gigs: int, plan: Array = []) -> Campaign:
 		_play_gig(camp, idx)
 		_check_campaign(camp, "after the gig")
 		camp = _round_trip(camp, seed_value)
+		_check_wipe(camp, "after reload")
 	return camp
+
+
+## A crew with nobody left alive and the eb for the cheapest word any contact could send always has
+## a pitch it can sign (Campaign.ensure_hire), and isn't over; one without the eb is over.
+func _check_wipe(camp: Campaign, when: String) -> void:
+	if not camp.alive_crew().is_empty():
+		return
+	_count("wipes", when)
+	var least := Hiring.least_cost(camp.contacts)
+	if least >= 0 and camp.eb >= least:
+		if camp.cheapest_pitch() < 0:
+			_fail("a wiped crew with %d eb (least %d) has no pitch it can afford %s" % [camp.eb, least, when], "wipe-hire")
+		if not camp.over.is_empty():
+			_fail("a wiped crew with the eb to hire is over %s" % when, "wipe-over")
+	elif camp.over.is_empty() and camp.cheapest_pitch() < 0:
+		_fail("a wiped crew with no way to hire isn't over %s" % when, "wipe-not-over")
 
 
 ## Heal up (a few days at most), treat Critical Injuries at the clinic while the money lasts, hire
@@ -285,6 +302,7 @@ func _play_gig(camp: Campaign, idx: int) -> void:
 		_fail("resolve refused the encounter")
 		return
 	stats[e.state] = int(stats.get(e.state, 0)) + 1
+	_check_wipe(camp, "after the gig")
 	_check_loot(camp, e, rep)
 	_check_twist_report(e, rep)
 	trace.append(line + " · pay %d ip %d dead %d eb %d day %d" % [int(rep.pay), int(rep.ip), (rep.dead as Array).size(), camp.eb, camp.day])

@@ -51,7 +51,7 @@ func test_least_cost_reads_the_contacts() -> void:
 	c.pitches.clear()
 	c.recruits.clear()
 	c.eb = least
-	assert_false(c.check_over(), "exactly enough: rest and wait for word")
+	assert_false(c.check_over(), "exactly enough (the word was passed on): not over, the next turnover sends more")
 	c.eb = least - 1
 	assert_true(c.check_over())
 
@@ -65,6 +65,125 @@ func test_an_old_save_of_a_dead_campaign_loads_ended() -> void:
 	d.erase("over")
 	var back := Campaign.from_dict(JSON.parse_string(JSON.stringify(d)))
 	assert_false(back.over.is_empty(), "v25 → v26: checked on load, so it doesn't open on a dead safehouse")
+
+
+# --- 1b. After a wipe, the chance to hire (owner request 2026-11-29) ------------------------------
+
+## A wiped campaign whose contacts are `n` fixers drawn on `seed` (so their ranks, and the tiers
+## they pitch from, vary), with `eb`, after the post-gig turnover.
+func _wiped_after_turnover(seed: int, n: int, eb: int) -> Campaign:
+	var c := Campaign.new_game(seed)
+	var ids: Array = World.fixers().keys()
+	ids.sort()
+	var d := Dice.new(seed * 7 + 1)
+	c.contacts.clear()
+	for i in n:
+		var id: String = ids[d.d(ids.size()) - 1]
+		if not id in c.contacts:
+			c.contacts.append(id)
+	_wipe(c)
+	c.eb = eb
+	c.refresh_board()   # as resolve does after the gig
+	return c
+
+
+func test_a_wiped_crew_with_the_eb_always_has_word_it_can_afford() -> void:
+	var checked := 0
+	for seed in range(1, 41):
+		for n in [1, 2, 4, 7]:
+			var probe := _wiped_after_turnover(seed, n, 0)
+			var least := Hiring.least_cost(probe.contacts)
+			assert_true(least > 0)
+			for eb in [0, least - 1, least, least + 1, least + 175, least * 3, 100000]:
+				var c := _wiped_after_turnover(seed, n, eb)
+				if eb >= least:
+					var i := c.cheapest_pitch()
+					assert_true(i >= 0, "seed %d, %d contacts, %d eb (least %d): a pitch the crew can sign" % [seed, n, eb, least])
+					assert_false(c.check_over(), "seed %d, %d eb: not over" % [seed, eb])
+					assert_true(c.wiped())
+					var fixers := {}
+					for p in c.pitches:
+						assert_false(fixers.has(String(p.fixer_id)), "a contact pitches once a turnover")
+						fixers[String(p.fixer_id)] = true
+						assert_eq(int(p.turnover), c.turnover)
+					assert_eq(c.pitches.size(), c.recruits.size())
+					assert_true(c.sign(i), "and can sign it")
+					assert_false(c.wiped())
+				else:
+					assert_true(c.check_over(), "seed %d, %d eb (least %d): nothing to hire with, over" % [seed, eb, least])
+				checked += 1
+	assert_true(checked > 1000)
+
+
+func test_with_exactly_the_least_cost_a_wiped_crew_can_still_sign() -> void:
+	for seed in range(1, 60):
+		var c := _wiped_after_turnover(seed, 5, 0)
+		var least := Hiring.least_cost(c.contacts)
+		c = _wiped_after_turnover(seed, 5, least)   # exactly enough: only a lowest-Reputation pitch fits
+		var i := c.cheapest_pitch()
+		assert_true(i >= 0)
+		assert_eq(Hiring.cost(c.pitches[i]), least, "seed %d" % seed)
+		assert_eq(Hiring.least_cost([String(c.pitches[i].fixer_id)]), least, "from a contact whose word is the cheapest")
+
+
+func test_the_guarantee_leaves_the_other_rolls_alone() -> void:
+	for seed in [4, 17, 88]:
+		var a := Campaign.new_game(seed)
+		var b := Campaign.new_game(seed)
+		_wipe(b)
+		b.eb = a.eb
+		a.refresh_board()
+		b.refresh_board()
+		assert_eq(JSON.stringify(a.board), JSON.stringify(b.board), "the board rolls the same")
+		var c := Campaign.new_game(seed)
+		c.eb = 100000
+		var before := JSON.stringify(c.pitches)
+		c.ensure_hire()
+		assert_eq(JSON.stringify(c.pitches), before, "a crew with someone alive: the word is untouched")
+
+
+func test_a_wiped_save_with_the_eb_loads_with_word_it_can_afford() -> void:
+	var c := Campaign.new_game(12)
+	_wipe(c)
+	c.pitches.clear()
+	c.recruits.clear()
+	c.eb = Hiring.least_cost(c.contacts) + 10
+	var back := Campaign.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	assert_true(back.over.is_empty())
+	assert_true(back.cheapest_pitch() >= 0, "loaded: someone to sign")
+	assert_true(back.wiped())
+
+
+func test_after_a_wipe_the_debrief_goes_to_hire() -> void:
+	Hud._fonts()
+	var c := _wiped_after_turnover(21, 3, 5000)
+	var rep := {"gig": {"title": "Test"}, "won": false, "members": []}
+	assert_true(DebriefScreen.to_hire(c, rep))
+	var d := DebriefScreen.new()
+	d.camp = c
+	d.report = rep
+	var body := VBoxContainer.new()
+	d.build_body(body)
+	var t := _texts(body)
+	assert_true(t.contains(FixerScreen.WIPED_LINE), "the debrief says the crew is gone")
+	assert_true(t.contains("HIRE"), "and its button goes to HIRE")
+	body.free()
+	d.free()
+	var s := FixerScreen.new()
+	s.camp = c
+	s.tab = "hire"
+	body = VBoxContainer.new()
+	s.build_body(body)
+	assert_true(_texts(body).contains(FixerScreen.WIPED_LINE), "HIRE says it too")
+	assert_eq(s.pitch_sel, c.cheapest_pitch(), "and opens on the word the crew can afford")
+	body.free()
+	s.free()
+	assert_true(FixerScreen.unfit_note(c).contains("HIRE"), "JOBS points there")
+	var alive := Campaign.new_game(21)
+	assert_false(DebriefScreen.to_hire(alive, rep), "a crew still standing: CONTINUE")
+	var broke := _wiped_after_turnover(21, 3, 0)
+	broke.check_over()
+	assert_false(DebriefScreen.to_hire(broke, rep), "a game over: its own screen")
 
 
 # --- 2. A job nobody on the crew can do --------------------------------------------------------

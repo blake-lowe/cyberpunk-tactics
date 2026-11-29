@@ -68,15 +68,30 @@ static func cut(rank: int) -> int:
 ## The least a pitch from any of `fixer_ids` can cost at signing (its tier's fee at its lowest
 ## Reputation, plus the fixer's cut); -1 with none of them a known fixer. Campaign.check_over.
 static func least_cost(fixer_ids: Array) -> int:
-	var best := -1
+	var id := cheapest_fixer(fixer_ids)
+	return -1 if id == "" else least_cost_of(World.fixer(id))
+
+
+## The least a pitch from fixer `fx` can cost at signing.
+static func least_cost_of(fx: Dictionary) -> int:
+	var rank := int(fx.get("rank", 1))
+	var t := tier(rank)
+	return signing_fee(t, int((t.rep as Array)[0])) + cut(rank)
+
+
+## Which of `fixer_ids` sends the cheapest word (the first of them on a tie); "" with none of them
+## a known fixer.
+static func cheapest_fixer(fixer_ids: Array) -> String:
+	var best := ""
+	var best_c := -1
 	for id in fixer_ids:
 		var fx := World.fixer(String(id))
 		if fx.is_empty():
 			continue
-		var rank := int(fx.get("rank", 1))
-		var t := tier(rank)
-		var c := signing_fee(t, int((t.rep as Array)[0])) + cut(rank)
-		best = c if best < 0 else mini(best, c)
+		var c := least_cost_of(fx)
+		if best_c < 0 or c < best_c:
+			best = String(id)
+			best_c = c
 	return best
 
 
@@ -95,8 +110,10 @@ static func venue(fx: Dictionary) -> String:
 
 
 ## One fixer's pitch: [recruit, pitch dictionary]. `taken`: names in use; `look`: the recruit's look
-## seed; `turnover`: the board turnover it comes with.
-static func pitch(dice: Dice, fx: Dictionary, taken: Array, look: int, turnover: int) -> Array:
+## seed; `turnover`: the board turnover it comes with; `lowest`: the recruit comes at the tier's
+## lowest Reputation, so the pitch costs exactly what least_cost names for this fixer (the word a
+## wiped crew is guaranteed: Campaign.ensure_hire).
+static func pitch(dice: Dice, fx: Dictionary, taken: Array, look: int, turnover: int, lowest := false) -> Array:
 	var rank := int(fx.get("rank", 1))
 	var roles := roles_for(fx)
 	var role := roles[dice.d(roles.size()) - 1]
@@ -105,6 +122,8 @@ static func pitch(dice: Dice, fx: Dictionary, taken: Array, look: int, turnover:
 	var c := Recruit.generate(dice, role, String(t.method), "", taken, look, int(t.pool) if int(t.pool) > 0 else Recruit.PACKAGE_POOL, info)
 	var rep: Array = t.rep
 	c.reputation = int(rep[0]) + dice.d(int(rep[-1]) - int(rep[0]) + 1) - 1
+	if lowest:
+		c.reputation = int(rep[0])
 	c.lifepath = Lifepath.roll(dice, String(info.get("culture", "")), taken + [c.display_name, c.real_name])
 	var keys := Lifepath.keys(c.lifepath)
 	var known: Array = []
