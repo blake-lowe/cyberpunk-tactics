@@ -108,11 +108,11 @@ extends RefCounted
 ##     The campaign keeps the gigs played last, `recent` ({location, district, scene}: the board
 ##     weighs them down), which a v22 save starts without, and `famous_due`, the day the next
 ##     famous-place offer is due: a week after the save's day (the migration rolls no dice).
-## v24: mission shapes (owner, Wave 2; Campaign.shape). A board offer may be `stealth_only` (blown if
-##     the alarm goes up; its pay already carries the premium) and may carry a `deadline` ({rounds,
-##     bonus}: the crew can take it on the clock for the bonus) or null. A v23 offer is neither: it
-##     gains stealth_only false and deadline null, and plays as it was offered. A deadline in any
-##     other shape is dropped to null.
+## v24: mission shapes (owner, Wave 2; Campaign.shape). A board offer may carry a `deadline`
+##     ({rounds, bonus}: the crew can take it on the clock for the bonus) or null. A v23 offer gains
+##     deadline null and plays as it was offered; a deadline in any other shape is dropped to null.
+##     Stealth-only offers were cut (owner, 2026-11-29): a `stealth_only` flag is dropped and the
+##     offer plays as an ordinary gig.
 
 const CURRENT := 24
 
@@ -453,8 +453,7 @@ static func _v23_to_v24(d: Dictionary) -> void:
 	for g in d.get("board", []):
 		if not g is Dictionary:
 			continue
-		if not (g as Dictionary).has("stealth_only"):
-			g["stealth_only"] = false
+		(g as Dictionary).erase("stealth_only")   # cut (owner): plays as an ordinary gig
 		var dl: Variant = g.get("deadline")
 		if not (dl is Dictionary and (dl as Dictionary).has("rounds") and (dl as Dictionary).has("bonus")):
 			g["deadline"] = null

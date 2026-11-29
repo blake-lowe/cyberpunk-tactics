@@ -160,9 +160,6 @@ func _gig_card(i: int, ready: bool) -> PanelContainer:
 		mid.add_child(UiKit.body("Personal gig from %s. Double pay." % String(g.fixer), 14, Hud.CYAN))
 	for line in SetPieces.briefs(String(g.get("setpiece", ""))):   # the place's house rules (Totentanz: no fighting on the floor)
 		mid.add_child(UiKit.body(line, 13, Hud.GOLD))
-	if bool(g.get("stealth_only", false)):   # the shape of the job (Campaign.shape): blown if the alarm goes up
-		mid.add_child(UiKit.label("STEALTH ONLY", 15, Hud.RED))
-		mid.add_child(UiKit.body("If the alarm goes up, the job is blown and pays nothing. Pays half again.", 14, Hud.TEXT))
 	if g.get("deadline") is Dictionary:   # a window the crew may take it on (TAKE ON THE CLOCK)
 		mid.add_child(UiKit.label("WINDOW · %d ROUNDS" % int(g.deadline.rounds), 15, Hud.GOLD))
 		mid.add_child(UiKit.body("Take it on the clock: done inside %d rounds pays +%s eb. Miss it and the bonus is gone and the response comes in force." % [int(g.deadline.rounds), UiKit.money(int(g.deadline.bonus))], 14, Hud.TEXT))

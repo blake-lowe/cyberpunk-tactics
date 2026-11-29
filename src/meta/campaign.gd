@@ -364,25 +364,17 @@ func _escort_route(gig: Dictionary, did: String) -> void:
 	gig["profile"] = prof
 
 
-## The offer's shape (HOUSE-RULE, owner Wave 2: gigs.json shapes), on dice of its own seed: a
-## stealth-only job (`stealth_only`: blown the moment the alarm goes up; pay x pay_mult), or one the
+## The offer's shape (HOUSE-RULE, owner Wave 2: gigs.json shapes), on dice of its own seed: one the
 ## crew may take on the clock (`deadline` {rounds, bonus}: TAKE ON THE CLOCK, accept(i, true)), or
-## neither. Never at a set piece or a tower.
+## not. Never at a set piece or a tower. (The owner cut stealth-only offers, 2026-11-29.)
 static func shape(gig: Dictionary) -> void:
 	var sh: Dictionary = RulesDB.gen("gigs.json").get("shapes", {})
 	if String(gig.get("setpiece", "")) != "" or String(gig.get("tower", "")) != "" or bool(gig.get("unique", false)):
 		return
 	var d := Dice.new(int(gig.get("seed", 1)) * 29 + 11)
 	var ob := objective_for(gig)
-	var so: Dictionary = sh.get("stealth_only", {})
-	var a := d.rng.randf()
+	d.rng.randf()   # the cut stealth-only roll's die, kept so each offer's window roll stays as it was
 	var b := d.rng.randf()
-	if ob in (so.get("objectives", []) as Array) and a < float(so.get("chance", 0.0)):
-		gig["stealth_only"] = true
-		gig["pay"] = int(round(int(gig.get("pay", 0)) * float(so.get("pay_mult", 1.0))))
-		if gig.get("payment") is Dictionary and (gig.payment as Dictionary).has("eb"):   # the eb part carries the premium (the rate, `base`, stays the job's)
-			gig.payment["eb"] = gig.pay
-		return
 	var dl: Dictionary = sh.get("deadline", {})
 	if ob in (dl.get("objectives", []) as Array) and b < float(dl.get("chance", 0.0)):
 		var rr: Dictionary = dl.get("rounds", {})
@@ -711,8 +703,6 @@ static func code_label(gig: Dictionary) -> String:
 ## gig (Clocks, SPM p.25) and the offer's hidden plot twist (Twist, SPM p.75-76), if it has one.
 static func encounter_opts(gig: Dictionary) -> Dictionary:
 	var o := {"complications": true, "utilities": true, "clocks": "auto", "spots": true, "opposition": true}   # objective spots, site-sized opposition (Encounter.spots, opposition)
-	if bool(gig.get("stealth_only", false)):   # blown if the alarm goes up (Encounter.blow); the detection clock always runs
-		o["stealth_only"] = true
 	if bool(gig.get("timed", false)) and gig.get("deadline") is Dictionary:   # taken on the clock: the window (Clocks.add_window)
 		o["window"] = int(gig.deadline.get("rounds", 10))
 	if gig.get("twist") is Dictionary:
@@ -1271,7 +1261,6 @@ func resolve(e: Encounter) -> Dictionary:
 			report.hurt.append(c.display_name)
 	if won:
 		report.pay = int(gig.get("pay", 0))
-	report["blown"] = e.blown
 	report["window"] = e.window_state
 	if won and e.window_state == "met" and gig.get("deadline") is Dictionary:   # done inside the window: the bonus on top
 		report["window_bonus"] = int(gig.deadline.get("bonus", 0))

@@ -1,6 +1,6 @@
 extends TestCase
-## Mission shapes (owner, Wave 2; gigs.json shapes, HOUSE-RULE): stealth-only offers blown by the
-## alarm, offers the crew may take on the clock (a window and its bonus, never a loss), more escorts
+## Mission shapes (owner, Wave 2; gigs.json shapes, HOUSE-RULE; stealth-only offers cut 2026-11-29):
+## offers the crew may take on the clock (a window and its bonus, never a loss), more escorts
 ## and escorts across the streets, and the save's new offer fields.
 
 
@@ -29,8 +29,7 @@ func _enc(opts: Dictionary, kind := "data") -> Encounter:
 
 # --- The offer --------------------------------------------------------------------------------
 
-func test_a_shape_is_the_offers_own_and_never_both() -> void:
-	var so := 0
+func test_a_shape_is_the_offers_own() -> void:
 	var dl := 0
 	for sd in range(1, 400):
 		var g := _offer(sd)
@@ -38,33 +37,27 @@ func test_a_shape_is_the_offers_own_and_never_both() -> void:
 		var again := _offer(sd)
 		Campaign.shape(again)
 		assert_eq(g, again, "decided by the offer's seed alone")
-		assert_false(bool(g.get("stealth_only", false)) and g.get("deadline") is Dictionary, "never both: the window would blow it")
-		if bool(g.get("stealth_only", false)):
-			so += 1
-			assert_eq(int(g.pay), 3000, "stealth only pays half again")
+		assert_false(g.has("stealth_only"), "stealth-only offers are cut (owner)")
 		if g.get("deadline") is Dictionary:
 			dl += 1
 			assert_between(int(g.deadline.rounds), 6, 9, "a clear window the dice row can show")
 			assert_eq(int(g.deadline.bonus), 800, "the bonus: 40% of the pay")
 			assert_eq(int(g.pay), 2000, "the pay itself unchanged")
-	assert_between(so / 399.0, 0.12, 0.28, "about one in five (%d)" % so)
-	assert_between(dl / 399.0, 0.15, 0.35, "about three in ten of the rest (%d)" % dl)
+	assert_between(dl / 399.0, 0.15, 0.40, "about three in ten (%d)" % dl)
 
 
 func test_no_shape_where_it_doesnt_fit() -> void:
 	for sd in range(1, 200):
 		var g := _offer(sd, "gang_hit")
 		Campaign.shape(g)
-		assert_false(bool(g.get("stealth_only", false)), "a gang hit is loud by design")
 		var sp := _offer(sd)
 		sp["setpiece"] = "totentanz"
 		Campaign.shape(sp)
-		assert_false(sp.has("stealth_only") or sp.has("deadline"), "a famous place keeps its own terms")
+		assert_false(sp.has("deadline"), "a famous place keeps its own terms")
 
 
 func test_boards_carry_shapes_and_more_escorts_across_the_streets() -> void:
 	var n := 0
-	var so := 0
 	var dl := 0
 	var esc := 0
 	var routed := 0
@@ -73,14 +66,14 @@ func test_boards_carry_shapes_and_more_escorts_across_the_streets() -> void:
 		for day in 6:
 			for b in c.board:
 				n += 1
-				so += 1 if bool(b.get("stealth_only", false)) else 0
+				assert_false(b.has("stealth_only"), "stealth-only offers are cut (owner)")
 				dl += 1 if b.get("deadline") is Dictionary else 0
 				if Campaign.objective_for(b) == "escort":
 					esc += 1
 					routed += 1 if String(b.scene) in ["neighborhood", "street_block"] else 0
 			c.day += 1
 			c.refresh_board()
-	assert_true(so > 0 and dl > 0, "both shapes turn up (%d stealth only, %d windows of %d)" % [so, dl, n])
+	assert_true(dl > 0, "windows turn up (%d of %d)" % [dl, n])
 	assert_true(esc / float(n) > 0.11, "more escorts than the book's 8 in 100 alone (%d of %d)" % [esc, n])
 	assert_true(routed / float(maxi(1, esc)) > 0.5, "most escorts walk through the streets (%d of %d)" % [routed, esc])
 
@@ -106,44 +99,6 @@ func test_taking_it_on_the_clock_is_the_crews_choice() -> void:
 	assert_true(bool(g2.get("timed", false)), "ON THE CLOCK")
 	assert_eq(int(Campaign.encounter_opts(g2).window), int(plain.deadline.rounds), "its window")
 	assert_false(c.board[i].has("timed"), "the board's offer is untouched")
-
-
-# --- Stealth only ---------------------------------------------------------------------------
-
-func test_a_stealth_only_job_is_blown_by_the_alarm_and_pays_nothing() -> void:
-	var e := _enc({"stealth_only": true})
-	assert_true(e.stealth_only)
-	assert_false(Clocks.get_clock(e, "detection") == null, "its detection clock always runs")
-	var away := e.safe_square_near(Vector3i(e.m.w / 2, e.m.h / 2, e.m.street), {})
-	for u in e.units:   # in the building, off the way out
-		if int(u.team) == Encounter.CREW:
-			u.pos = e._free_near(away, e.occupied(u)) if e.occupied(u).has(away) else away
-			away = e._free_near(away, e.occupied())
-	Clocks.raise_alarm(e)
-	e._check_end()
-	assert_true(e.blown, "the alarm blew it")
-	assert_eq(e.state, "playing", "not over: the crew still has to get out")
-	assert_true(Hud.shape_lines(e)[0].contains("BLOWN"))
-	e.objective["done"] = true
-	e._check_end()
-	assert_false(e.state == "won", "nothing wins a blown job")
-	for u in e.units:
-		if int(u.team) == Encounter.CREW and not e.is_hostage(u):
-			u.pos = e.extract_cells.keys()[0]
-	e._check_end()
-	assert_eq(e.state, "fled", "out: the job failed")
-	var c := Campaign.new_game(4)
-	c.active_gig = {"title": "T", "pay": 3000, "stealth_only": true, "seed": 1}
-	var rep := c.resolve(e)
-	assert_eq(int(rep.pay), 0)
-	assert_true(bool(rep.blown))
-
-
-func test_an_ordinary_job_isnt_blown_by_the_alarm() -> void:
-	var e := _enc({})
-	Clocks.raise_alarm(e)
-	e._check_end()
-	assert_false(e.blown)
 
 
 # --- The window -----------------------------------------------------------------------------
@@ -204,17 +159,8 @@ func test_v23_offers_gain_their_shape_fields() -> void:
 		{"kind": "data_theft", "pay": 1500, "stealth_only": true, "deadline": {"rounds": 8, "bonus": 400}}]}
 	var out := SaveMigrations.migrate(d)
 	assert_eq(int(out.version), SaveMigrations.CURRENT)
-	assert_eq(out.board[0].stealth_only, false)
+	assert_false(out.board[0].has("stealth_only"))
 	assert_eq(out.board[0].deadline, null)
 	assert_eq(out.board[1].deadline, null, "a deadline in another shape is dropped")
-	assert_true(bool(out.board[2].stealth_only))
+	assert_false(out.board[2].has("stealth_only"), "a cut stealth-only flag is dropped: it plays as an ordinary gig")
 	assert_eq(int(out.board[2].deadline.rounds), 8, "a good one is kept")
-
-
-func test_demo_board_stealth_only_is_never_a_loud_job() -> void:
-	var quiet: Array = (RulesDB.gen("gigs.json").get("shapes", {}).get("stealth_only", {}) as Dictionary).get("objectives", [])
-	var c := DemoState.make()
-	for g in c.board:
-		if bool(g.get("stealth_only", false)):
-			assert_true(Campaign.objective_for(g) in quiet, "stealth-only on a quiet objective, not %s" % Campaign.objective_for(g))
-			assert_false(g.get("deadline") is Dictionary, "never stealth-only and on the clock")
