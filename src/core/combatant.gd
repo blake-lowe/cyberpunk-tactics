@@ -37,6 +37,9 @@ var ip: int = 0                ## unspent Improvement Points (p410-411)
 ## Reputation Level 0-10 (CPR core p193): the Level of their most notable deed (a new deed replaces it
 ## only if higher; most characters start at 0). Others roll 1d10 under it to have heard of them.
 var reputation: int = 0
+## Their Lifepath (CPR core p.43-50; Lifepath, src/meta/lifepath.gd): ids from its tables, plus the
+## Friends, Enemies and lost loves they rolled. {} for NPCs. Saved.
+var lifepath := {}
 var look_seed: int = -1        ## the crew member's appearance seed (stable across gigs); -1 = by unit order
 
 var role: String = ""         ## "solo", "netrunner", "medtech", "tech", ...
@@ -1007,7 +1010,7 @@ func to_dict() -> Dictionary:
 		"weapons": weapons.map(func(w): return {"id": w.id(), "ammo": w.ammo, "builtin": w.builtin, "quality": w.quality, "popup": w.popup, "chrome": w.chrome}), "role": role,
 		"role_rank": role_rank, "awareness": awareness, "tracks_humanity": tracks_humanity, "humanity": humanity,
 		"max_humanity": max_humanity, "cyberware": implants, "ip": ip, "look_seed": look_seed, "perks": perks, "medicine": medicine, "maker": maker, "downtime": downtime, "deck": deck, "programs": programs,
-		"deck_hardware": deck_hardware, "backup": backup, "kit": kit, "addictions": addictions, "clean_since": clean_since, "reputation": reputation, "chips_used": chips_used}
+		"deck_hardware": deck_hardware, "backup": backup, "kit": kit, "addictions": addictions, "clean_since": clean_since, "reputation": reputation, "chips_used": chips_used, "lifepath": lifepath}
 
 
 static func from_dict(d: Dictionary) -> Combatant:
@@ -1084,6 +1087,7 @@ static func from_dict(d: Dictionary) -> Combatant:
 	for k in d.get("clean_since", {}):
 		c.clean_since[String(k)] = int(d.clean_since[k])
 	c.reputation = int(d.get("reputation", 0))
+	c.lifepath = (d.lifepath as Dictionary).duplicate(true) if d.get("lifepath") is Dictionary else {}
 	# A dict from before the deck model (SaveMigrations v21 gives saves theirs): a Netrunner gets the
 	# Role's starting deck (Deck.give_starting, CPR core p.103).
 	if String(d.role) == "netrunner" and not d.has("deck"):

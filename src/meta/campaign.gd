@@ -14,8 +14,9 @@ extends RefCounted
 const ECON := {
 	"start_eb": 1000,          # p98: 500eb per starting character, two characters
 	"treat_injury": 200,       # HOUSE-RULE: a street clinic's Treatment for one Critical Injury
-	"hire": 500,               # HOUSE-RULE: signing a new crew member
 }
+## The most the crew can be (HOUSE-RULE, the spec's squad of four). Signing a recruit stops here.
+const CREW_MAX := 4
 ## IP per gig: the Group column of the Playstyle Improvement Point table (CPR core p410: a finished
 ## mission awards the Group value). RULES-UNVERIFIED reading of its qualitative tiers: a failed gig is
 ## "did not succeed, but tried valiantly" (10); a won gig that cost a crew member's life "barely
@@ -58,7 +59,16 @@ var safehouse_district := DEFAULT_SAFEHOUSE
 var crew: Array[Combatant] = []
 var fallen: Array[Dictionary] = []   ## {name, role, day, gig}: the wall
 var board: Array[Dictionary] = []    ## gig offers
-var recruits: Array[Combatant] = []  ## for hire
+## For hire: the recruits the fixers are pitching, each beside its pitch at the same index in
+## `pitches` (Hiring: who sent them, what the fixer knows, the fee). Both turn over with the board.
+var recruits: Array[Combatant] = []
+var pitches: Array[Dictionary] = []
+## Fixers the crew has worked for (World fixer ids, in the order met): who sends word of recruits.
+## A new crew starts with the fixers of its safehouse district (starting_contacts). Saved.
+var contacts: Array[String] = []
+## How many times the board has turned over (refresh_board): a pitch from an earlier turnover has
+## expired. Saved.
+var turnover := 0
 var active_gig: Dictionary = {}
 var gigs_done := 0                   ## gigs played to the end (won or failed), for the save slot listing
 var stash := {}                      ## safehouse storage: Items key → how many (kit, weapons, armour)
@@ -111,11 +121,12 @@ static func new_game(p_seed: int) -> Campaign:
 	c.crew.append(Recruit.generate(c.dice, "netrunner", "edgerunner", "", c.names_taken(), 1))
 	for i in c.crew.size():
 		c.crew[i].look_seed = i
+	c.roll_lifepaths()
+	c.contacts = starting_contacts(c.safehouse_district)
 	c.update_market()   # first: a goods payment on the first board draws from what is on sale
 	var fm: Dictionary = RulesDB.gen("gigs.json").get("famous", {})
 	c.famous_due = c.day + int(fm.get("first_days", 3)) + c.dice.d(maxi(1, int(fm.get("spread", 3)))) - 1
 	c.refresh_board()
-	c.refresh_recruits()
 	c.say("Day 1. %s and %s are looking for work." % [c.crew[0].display_name, c.crew[1].display_name])
 	return c
 
@@ -175,6 +186,8 @@ func refresh_board() -> void:
 	_unique_offer(g, used)
 	_diversify(g, used)
 	foresee()
+	turnover += 1
+	refresh_pitches()   # the fixers' word on recruits turns over with the board
 
 
 ## Intel paid for an earlier job (MissionBuilder payment "information"): while the crew holds a
@@ -1135,6 +1148,9 @@ func _start_gig(gig: Dictionary) -> Dictionary:
 		before[c.display_name] = {"injuries": c.injuries.size(), "humanity": c.humanity}
 	active_gig["before"] = before
 	debrief.clear()   # the last gig's marks come off the crew cards
+	if not active_gig.get("dev", false):
+		add_contact(String(active_gig.get("fixer_id", "")))
+		_enemy_hook(active_gig)
 	say("%sTook '%s' from %s." % ["[DEV] " if active_gig.get("dev", false) else "", active_gig.title, active_gig.fixer])
 	if intel > 0 and active_gig.has("intel"):   # the intel was on this board: taking a job spends it
 		intel -= 1
@@ -1630,10 +1646,46 @@ func treat(c: Combatant, injury_index: int) -> bool:
 	return true
 
 
-func refresh_recruits() -> void:
+# --- Hiring: the fixers call (Hiring, data/gen/hiring.json) -----------------------------
+
+## The fixers a new crew knows: those who work its safehouse district (World.fixers_in; Little
+## China's are David Ling Po, Old Yau and Grease, the Single Player Mode's starting fixer).
+static func starting_contacts(did: String) -> Array[String]:
+	var out: Array[String] = []
+	for id in World.fixers_in(did):
+		out.append(String(id))
+	return out
+
+
+## A fixer the crew has taken a gig from becomes a contact (once).
+func add_contact(fid: String) -> void:
+	if fid != "" and not fid in contacts and not World.fixer(fid).is_empty():
+		contacts.append(fid)
+
+
+## The board turned over: every pitch still open expires, and 1-3 contacts (hiring.json pitches)
+## each send word of one recruit who fits their trade (Hiring.pitch). Rolled on dice of their own,
+## seeded by the campaign and the turnover, so hiring never shifts the board's or the gigs' rolls.
+## `count` (review shots, DemoState): that many pitches instead of the roll, contacts allowing.
+func refresh_pitches(count := -1) -> void:
 	recruits.clear()
-	for role in ["solo", "netrunner", "medtech", "tech"]:
-		recruits.append(Recruit.generate(dice, role, "edgerunner", "", names_taken(), 10 + recruits.size() + day * 3))
+	pitches.clear()
+	var live: Array = contacts.filter(func(id): return not World.fixer(String(id)).is_empty())
+	if live.is_empty():
+		return
+	var hs := hash([seed_value, turnover, "pitches"])
+	var d := Dice.new(hs if hs != 0 else 1)
+	var pc: Dictionary = Hiring.db().pitches
+	var n := mini(live.size(), int(pc.lo) + d.d(int(pc.hi) - int(pc.lo) + 1) - 1)
+	if count >= 0:
+		n = mini(live.size(), count)
+	for i in n:   # n different contacts, in a shuffled order
+		var j := d.d(live.size()) - 1
+		var fx := World.fixer(String(live[j]))
+		live.remove_at(j)
+		var got := Hiring.pitch(d, fx, names_taken(), 10 + recruits.size() + turnover * 3, turnover)
+		recruits.append(got[0])
+		pitches.append(got[1])
 
 
 ## The handles and real names of the crew and the recruits, so a new recruit repeats none.
@@ -1645,15 +1697,141 @@ func names_taken() -> Array:
 	return out
 
 
-func hire(index: int) -> bool:
-	if index < 0 or index >= recruits.size() or eb < int(ECON.hire) or crew.size() >= 4:
+## Can the crew sign pitch `index` now? "" if so, else why not.
+func sign_block(index: int) -> String:
+	if index < 0 or index >= pitches.size():
+		return "Gone"
+	if crew.size() >= CREW_MAX:
+		return "The crew is full"
+	if eb < Hiring.cost(pitches[index]):
+		return "Not enough eb"
+	return ""
+
+
+## Sign pitch `index`: the recruit's fee and the fixer's cut are paid together, and they join the
+## crew. The pitch is gone.
+func sign(index: int) -> bool:
+	if sign_block(index) != "":
 		return false
-	eb -= int(ECON.hire)
+	var p: Dictionary = pitches[index]
 	var r: Combatant = recruits[index]
+	eb -= Hiring.cost(p)
 	recruits.remove_at(index)
+	pitches.remove_at(index)
 	crew.append(r)
-	say("Hired %s (%s)." % [r.display_name, r.role.capitalize()])
+	say("Signed %s (%s) through %s: %s eb." % [r.display_name, r.role.capitalize(), String(p.fixer), eb_text(Hiring.cost(p))])
 	return true
+
+
+## The cheapest pitch the crew can sign now, -1 when none (the headless autoplay's and soak's hire).
+func cheapest_pitch() -> int:
+	var best := -1
+	for i in pitches.size():
+		if sign_block(i) == "" and (best < 0 or Hiring.cost(pitches[i]) < Hiring.cost(pitches[best])):
+			best = i
+	return best
+
+
+## Pass on pitch `index`: it's gone.
+func pass_on(index: int) -> bool:
+	if index < 0 or index >= pitches.size():
+		return false
+	say("Passed on %s from %s." % [recruits[index].display_name, String(pitches[index].fixer)])
+	recruits.remove_at(index)
+	pitches.remove_at(index)
+	return true
+
+
+## MEET THEM (hiring.json meet): an hour at the fixer's place, and the crew's best reader of
+## people (Hiring.reader) rolls Human Perception against the DV. Success shows every Lifepath line
+## the fixer kept back, a failure `fail_reveals` of them (picked on the campaign's dice). Once per
+## pitch. Returns {ok, success, by, revealed: [keys]}; ok false if it can't happen.
+func meet(index: int) -> Dictionary:
+	if index < 0 or index >= pitches.size() or bool(pitches[index].get("met", false)):
+		return {"ok": false}
+	var who := Hiring.reader(alive_crew())
+	if who == null:
+		return {"ok": false}
+	var m: Dictionary = Hiring.db().meet
+	var p: Dictionary = pitches[index]
+	var r: Combatant = recruits[index]
+	advance_minutes(int(m.minutes))
+	var check := Check.vs_dv(dice, who.skill_base(String(m.skill)), int(m.dv))
+	var all := Lifepath.keys(r.lifepath)
+	var hidden: Array = all.filter(func(k): return not k in (p.known as Array))
+	var shown: Array = []
+	if check.success:
+		shown = hidden.duplicate()
+	else:
+		for i in mini(int(m.fail_reveals), hidden.size()):
+			var k: String = hidden[dice.d(hidden.size()) - 1]
+			hidden.erase(k)
+			shown.append(k)
+	var known: Array = (p.known as Array) + shown
+	known.sort_custom(func(a, b): return all.find(a) < all.find(b))
+	p["known"] = known
+	p["met"] = true
+	p["meet"] = {"by": who.display_name, "success": check.success}
+	say("Met %s at %s. %s %s." % [r.display_name, String(p.venue), who.display_name,
+		("read %s right" if check.success else "got little out of %s") % Hiring.object_pronoun(p)])
+	return {"ok": true, "success": check.success, "by": who.display_name, "revealed": shown}
+
+
+## Give every crew member without a Lifepath one (a new crew; a save from before Lifepaths), on
+## dice of their own seeded by the campaign and their name, so the campaign's own rolls don't move.
+func roll_lifepaths() -> void:
+	for c in crew:
+		if c.lifepath.is_empty():
+			var hs := hash([seed_value, c.display_name, c.real_name, "lifepath"])
+			c.lifepath = Lifepath.roll(Dice.new(hs if hs != 0 else 1), culture_of(c), names_taken())
+
+
+## The culture a crew member's real name comes from (Names), "" if no culture's lists hold it.
+static func culture_of(c: Combatant) -> String:
+	var given := c.real_name.get_slice(" ", 0)
+	var data: Dictionary = Names.names_data().cultures
+	for cid in data:
+		var g: Dictionary = data[cid].given
+		for k in g:
+			if g[k] is Array and given in (g[k] as Array):
+				return String(cid)
+	return ""
+
+
+## The Enemy hook (owner's open question 5; hiring.json enemy_hook): someone on the gig has a
+## Lifepath Enemy whose faction is the gig's target or its guards, or whose turf the gig is in.
+## Now and then (chance in die) that Enemy turns up: the gig's plot twist becomes Ghost From the
+## Past (Twist row lifepath_complication), carrying who they are. Only on a gig with no twist
+## already, on dice of its own (seeded by the gig), so it never moves the campaign's rolls.
+func _enemy_hook(gig: Dictionary) -> void:
+	if gig.get("twist") is Dictionary:
+		return
+	var r := Twist.row("lifepath_complication")
+	if not Twist.enabled(r):
+		return
+	var factions: Array = [String(gig.get("faction", ""))]
+	var code: Variant = gig.get("security_code")
+	if code is Dictionary and String((code as Dictionary).get("faction", "")) != "":
+		factions.append(String(code.faction))
+	var did := String(gig.get("district", ""))
+	var hits: Array = []
+	for c in gig_crew(gig):
+		for en in Lifepath.enemies(c.lifepath):
+			if Lifepath.enemy_matches(en, factions, did):
+				hits.append([c, en])
+	if hits.is_empty():
+		return
+	var h: Dictionary = Hiring.db().enemy_hook
+	var hs := hash([seed_value, String(gig.get("id", "")), day, minutes, "enemy"])
+	var d := Dice.new(hs if hs != 0 else 1)
+	if d.d(int(h.die)) > int(h.chance):
+		return
+	var hit: Array = hits[d.d(hits.size()) - 1]
+	var en: Dictionary = hit[1]
+	var t := Twist.make(d, r)
+	t["enemy"] = {"name": String(en.get("name", "")), "of": (hit[0] as Combatant).display_name, "faction": String(en.get("faction", "")),
+		"who": String(en.get("who", "")), "people": int(Lifepath.row("enemy_backing", String(en.get("backing", ""))).get("people", 1))}
+	gig["twist"] = t
 
 
 # --- Night Market and safehouse storage ---------------------------------------------
@@ -2441,7 +2619,7 @@ func to_dict() -> Dictionary:
 		"fallen": fallen, "board": board, "recruits": recruits.map(func(c): return c.to_dict()), "log": log.slice(-50),
 		"rng_state": str(dice.rng.state), "stash": stash, "market": market, "debrief": debrief, "gigs_done": gigs_done,
 		"dev_gigs": dev_gigs, "dev_cheats": dev_cheats, "last_custom": last_custom, "intel": intel, "favours": favours, "leads": leads,
-		"recent": recent, "famous_due": famous_due}
+		"recent": recent, "famous_due": famous_due, "contacts": contacts, "pitches": pitches, "turnover": turnover}
 
 
 ## A campaign from a save dictionary, upgraded to the current format first (SaveMigrations).
@@ -2480,6 +2658,16 @@ static func from_dict(raw: Dictionary) -> Campaign:
 		c.board.append(code_loaded_gig(_ints(b)))   # pay, security, seed, codes: ints again, as offered
 	for r in d.get("recruits", []):
 		c.recruits.append(Combatant.from_dict(r))
+	for p in d.get("pitches", []):
+		if p is Dictionary:
+			c.pitches.append(_ints(p))
+	var n := mini(c.recruits.size(), c.pitches.size())   # a recruit and its pitch go together
+	c.recruits.resize(n)
+	c.pitches.resize(n)
+	for f in d.get("contacts", []):
+		if not World.fixer(String(f)).is_empty() and not String(f) in c.contacts:
+			c.contacts.append(String(f))
+	c.turnover = int(d.get("turnover", 0))
 	for k in d.get("stash", {}):
 		if Items.is_stored(String(k)) and int(d.stash[k]) > 0:
 			c.stash[String(k)] = int(d.stash[k])
@@ -2497,6 +2685,12 @@ static func from_dict(raw: Dictionary) -> Campaign:
 			c.recent.append({"location": String(r.get("location", "")), "district": String(r.get("district", "")), "scene": String(r.get("scene", ""))})
 	c.famous_due = int(d.get("famous_due", c.day))
 	c.update_market()   # a save from before markets (v5) gets one now
+	if bool(d.get("roll_lifepaths", false)):   # v25: the crew from before Lifepaths gets one now
+		c.roll_lifepaths()
+	if c.contacts.is_empty():   # v25 found no fixer on the board: the safehouse district's fixers
+		c.contacts = starting_contacts(c.safehouse_district)
+	if bool(d.get("refill_pitches", false)):   # v25 dropped the old flat-fee recruits: the fixers send word now
+		c.refresh_pitches()
 	if bool(d.get("refill_board", false)):   # v14 dropped its generic offers: canon ones take their places
 		c._fill_board(RulesDB.gen("gigs.json"), {})
 		c.foresee()

@@ -84,7 +84,47 @@ static func make() -> Campaign:
 	c.foresee()
 	for l in report(c).leads:   # the sample debrief's leads, kept in storage
 		c.leads.append(l)
+	hire_inbox(c)
 	return c
+
+
+## HIRE: three fixers' word in the inbox, from a street fixer to a top one (contacts the crew made
+## on earlier gigs: Hornet and the Freemans besides the safehouse district's own). On the HIRE
+## screen one crew member is away, so there is room to sign. Review flags: --pitch=<n> opens that
+## message, --met=1 shows it after MEET THEM (the crew read them right), --pitches=0 the empty inbox.
+static func hire_inbox(c: Campaign) -> void:
+	var args := OS.get_cmdline_user_args()
+	for f in ["hornet", "marianne_freeman", "john_freeman"]:
+		c.add_contact(f)
+	if "--screen=hire" in args and c.crew.size() >= Campaign.CREW_MAX:
+		c.crew.remove_at(c.crew.size() - 1)
+	var want := ["hornet", "grease"]   # a class fixer and a street one always among the three
+	for t in 60:
+		if t > 0:
+			c.turnover += 1
+		c.refresh_pitches(3)
+		var who: Array = c.pitches.map(func(p): return String(p.fixer_id))
+		if want.all(func(f): return f in who) and c.recruits.any(func(r): return not Lifepath.enemies(r.lifepath).is_empty()):
+			break
+	var idx: Array = range(c.pitches.size())   # the top fixer's word first, as the mockup
+	idx.sort_custom(func(a, b): return int(c.pitches[a].rank) > int(c.pitches[b].rank))
+	var ps: Array[Dictionary] = []
+	var rs: Array[Combatant] = []
+	for i in idx:
+		ps.append(c.pitches[i])
+		rs.append(c.recruits[i])
+	c.pitches = ps
+	c.recruits = rs
+	if "--pitches=0" in args:
+		c.recruits.clear()
+		c.pitches.clear()
+		return
+	var sel := FixerScreen._flag_int("--pitch=", 0)
+	if "--met=1" in args and sel >= 0 and sel < c.pitches.size():
+		c.meet(sel)
+		var p: Dictionary = c.pitches[sel]
+		p["known"] = Lifepath.keys(c.recruits[sel].lifepath)
+		p["meet"] = {"by": String(p.meet.get("by", c.crew[0].display_name)), "success": true}
 
 
 ## A sample debrief report (Campaign.resolve's shape) for the demo crew. `objective` (review shots:
