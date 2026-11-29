@@ -1371,11 +1371,11 @@ func round_tab(enc: Encounter) -> void:
 		_round_box.remove_child(_clock_rail)
 	_clear(_round_box)
 	_round_line(enc.obj.order(), F_TERM, Hud.ts(18), GOLD)
-	var step := enc.obj.step() if not enc.blown else "GET OUT: THE JOB IS BLOWN"   # the job's step, then REACH EXTRACTION once it's done
+	var step := enc.obj.step()   # the job's step, then REACH EXTRACTION once it's done
 	if step != "":
-		_round_line(step, F_TERM, Hud.ts(15), Color(TEXT, 0.85) if not enc.blown else RED)
-	for sl in shape_lines(enc):   # the job's shape (Campaign.shape): stealth only, its window
-		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.begins_with("STEALTH") or sl.contains("MISSED") else GOLD)
+		_round_line(step, F_TERM, Hud.ts(15), Color(TEXT, 0.85))
+	for sl in shape_lines(enc):   # the job's shape (Campaign.shape): its window
+		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") else GOLD)
 	var al := alert_lines(enc)
 	_round_line(al[0], F_DISPLAY, 20, RED if al[0] != "UNDETECTED" else CYAN)
 	for i in range(1, al.size()):
@@ -1405,12 +1405,10 @@ func _round_line(t: String, font: Font, fs: int, col: Color) -> Label:
 	return l
 
 
-## The round tab's lines for the gig's shape (HOUSE-RULE, owner Wave 2): "STEALTH ONLY · THE ALARM
-## ENDS THE JOB" (or "BLOWN"), and the window's state when it was taken on the clock.
+## The round tab's lines for the gig's shape (HOUSE-RULE, owner Wave 2): the window's state when it
+## was taken on the clock.
 static func shape_lines(enc: Encounter) -> Array[String]:
 	var out: Array[String] = []
-	if enc.stealth_only:
-		out.append("STEALTH ONLY · BLOWN" if enc.blown else "STEALTH ONLY · THE ALARM ENDS THE JOB")
 	match enc.window_state:
 		"open":
 			var c := Clocks.get_clock(enc, "window")

@@ -538,7 +538,6 @@ func _ready() -> void:
 			"complication": gig["complication"] = kv[1]   # force one: mook:2, lieutenant:1, mini_boss:4
 			"twist": gig["twist"] = kv[1]   # a plot twist (Twist): its id or d100 roll, @start | @alarm | @objective_done | @round<n>
 			"spot": gig["spot"] = kv[1]   # review renders: the objective's spot type (ObjectiveSpots: lobby, roof, vehicle, patrol, ...)
-			"stealth_only": gig["stealth_only"] = kv[1] != "0"   # review renders: a stealth-only gig (blown if the alarm goes up)
 			"window": gig["window"] = int(kv[1])   # review renders: a gig taken on the clock, its window this many rounds
 			"clock": _dev_clock = kv[1]   # review renders: roll | empty | add | run (the detection clock on, then staged)
 			"fog": fog_on = kv[1] != "0"
@@ -1109,8 +1108,6 @@ func new_gig() -> void:
 		eo["opposition"] = true
 	if gig.has("spot"):
 		eo["spot"] = String(gig.spot)
-	if bool(gig.get("stealth_only", false)):   # review renders: --stealth_only=1
-		eo["stealth_only"] = true
 	if int(gig.get("window", 0)) > 0:   # review renders: --window=<rounds>
 		eo["window"] = int(gig.window)
 	if _dev_clock != "":   # review renders: the detection clock runs whatever the gig
