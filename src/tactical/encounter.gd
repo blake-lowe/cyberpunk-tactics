@@ -1145,7 +1145,7 @@ func bypass_lock() -> Dictionary:
 	if check.success:
 		_unlock(cell)
 	elif loud:
-		_noise(cur.pos)
+		_noise(cur.pos, "A LOCK'S BUZZER")
 	events.append({"type": "bypass", "unit": cur.id, "cell": cell, "ok": check.success, "loud": loud})
 	say("%s %s the lock%s." % [cur.c.display_name, "bypasses" if check.success else "fails to bypass", " and sets off a buzzer" if loud else ""])
 	if not check.success:   # a failed Electronics/Security Tech check (SPM p.25 Corporate Heist)
@@ -2859,8 +2859,9 @@ func arrival_cell() -> Vector3i:
 	return spawn
 
 
-## Gunfire at `at` alerts guards within GUNFIRE_RANGE on any floor.
-func _noise(at: Vector3i) -> void:
+## Gunfire at `at` alerts guards within GUNFIRE_RANGE on any floor. `why`: what they heard, for the
+## alarm's reason (a failed bypass's buzzer is no gunshot).
+func _noise(at: Vector3i, why := "SHOTS HEARD") -> void:
 	_panic_near(at)
 	if not cur.is_empty() and int(cur.team) == CREW:   # the crew's gunfire or blast: the detection clock rolls (Clocks)
 		Clocks.trigger(self, "noise", int(cur.id), "%s makes noise" % cur.c.display_name)
@@ -2874,7 +2875,7 @@ func _noise(at: Vector3i) -> void:
 		if not g.alerted and not g.c.dead and Vector2(at.x - g.pos.x, at.y - g.pos.y).length() <= GUNFIRE_RANGE \
 				and absi(at.z - g.pos.z) <= 1:
 			fresh.append(g)
-	_rouse(fresh, "SHOTS HEARD")
+	_rouse(fresh, why)
 
 
 ## Alert `fresh` (and whoever of theirs is within shouting range). `why`: what put them on alert,

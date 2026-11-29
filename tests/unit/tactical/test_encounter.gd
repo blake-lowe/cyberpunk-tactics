@@ -756,6 +756,39 @@ func test_every_data_gig_has_a_terminal_reachable_on_foot() -> void:
 			assert_true(ok, "%s seed %d: a jack point reachable without breaching" % [sc, sd])
 
 
+## Playtest: a failed bypass's buzzer roused the guards as "SHOTS HEARD" (the log said "Alarm: Shots
+## heard." with no shot fired). They heard the lock.
+func test_a_loud_failed_bypass_is_heard_as_a_buzzer_not_shots() -> void:
+	var m := SceneGen.generate(17, "lone_building", {"security": 2})
+	var dice := Dice.new(5)
+	var e := Encounter.setup(m, dice, _crew(dice))
+	if e.nav.locked.is_empty():
+		return
+	e.next_turn()
+	while e.cur.team != 0:
+		e.end_turn()
+		e.next_turn()
+	var cell: Vector3i = e.nav.locked.keys()[0]
+	e.cur.pos = cell + Vector3i(1, 0, 0)
+	e.cur.c.skills["electronics_security_tech"] = 0
+	var guard: Dictionary = e.units.filter(func(u): return e.is_guard(u) and not u.alerted)[0]
+	var lock: Variant = e.nav.locked[cell]
+	var loud := false
+	for k in 40:
+		e.nav.locked[cell] = lock   # a lucky try opens it: lock it again
+		guard.pos = e.cur.pos + Vector3i(0, 2, 0)   # in earshot, wherever the last try left them
+		guard.alerted = false
+		e.turn.action_available = true
+		var r := e.bypass_lock()
+		if bool(r.get("loud", false)):
+			loud = true
+			break
+	assert_true(loud, "a hopeless bypass sets the buzzer off")
+	assert_true(guard.alerted, "the buzzer rouses a guard in earshot")
+	assert_eq(String(guard.get("alert_why", "")), "A LOCK'S BUZZER")
+	assert_false(e.log.any(func(l): return String(l).contains("Shots heard")), "no shots were fired")
+
+
 func test_bypass_a_lock_and_loot_a_keycard() -> void:
 	var m := SceneGen.generate(17, "lone_building", {"security": 2})
 	var dice := Dice.new(5)
