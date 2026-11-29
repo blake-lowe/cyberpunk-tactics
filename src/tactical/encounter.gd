@@ -111,12 +111,8 @@ var loot: Array[Dictionary] = []    ## what the crew found on bodies (CorpseLoot
 var login_codes := 0                ## NET login codes found on bodies: each opens one Password (firewall) on this site's NET without a roll (HOUSE-RULE)
 var spots := false                  ## the objective's spot is drawn by kind and site (ObjectiveSpots; opts.spots: campaign gigs, dev maps)
 var spot_force := ""                ## opts.spot: draw only this spot type (review renders, tests)
-## Mission shapes (HOUSE-RULE, owner Wave 2; gigs.json shapes): a stealth-only gig is `blown` the
-## moment the alarm goes up (blow): the job fails, and the crew still has to get out. A gig taken on
-## the clock runs its window (Clocks.add_window): window_state "" (none), "open", "met" (the job's
+## Mission shapes (HOUSE-RULE, owner Wave 2; gigs.json shapes): a gig taken on the clock runs its window (Clocks.add_window): window_state "" (none), "open", "met" (the job's
 ## main part done inside it: the bonus is paid) or "missed" (the alarm, in force; no bonus).
-var stealth_only := false
-var blown := false
 var window_state := ""
 var _toxic_checks := {}             ## [unit id, round] → true: a toxic spill's Check made this Turn (Hazards)
 var opposition := false             ## the site's opposition scales with its size and security (Security.site_roster, doctrine patrols, turrets, drones; opts.opposition)
@@ -290,8 +286,7 @@ static func setup(p_map: TacMap, p_dice: Dice, crew: Array[Combatant], kind := "
 	e._fit_ir_cameras()
 	for line in SetPieces.briefs(String(p_map.params.get("setpiece", ""))):   # the place's house rules, for the briefing
 		e.say(line)
-	e.stealth_only = bool(opts.get("stealth_only", false))
-	Clocks.start(e, true if e.stealth_only else opts.get("clocks", false))   # the detection clock on a stealth gig (SPM p.25): campaign gigs ask "auto"; a stealth-only gig always runs it
+	Clocks.start(e, opts.get("clocks", false))   # the detection clock on a stealth gig (SPM p.25): campaign gigs ask "auto"
 	if int(opts.get("window", 0)) > 0:   # taken on the clock: the job's window (Clocks.add_window)
 		Clocks.add_window(e, int(opts.window))
 	e._mark_positions()
@@ -720,13 +715,6 @@ func _check_end() -> void:
 			and units.filter(func(u): return u.team == 0 and not is_hostage(u) and not u.c.dead and u.c.wake_in > 0).is_empty():
 		state = "lost"   # nobody on the crew can act or will wake up (the loop would otherwise spin)
 		return
-	if stealth_only and alarm >= 2 and not blown:
-		blow()
-	if blown:   # nothing left to win: the crew gets out (the extraction zone, or WITHDRAW there)
-		if _crew_out() or can_withdraw_all():
-			state = "fled"
-			say("The crew slips away. The job's blown.")
-		return
 	if not obj.extracting():
 		var r := obj.check_end()
 		if r == "won":
@@ -740,22 +728,6 @@ func _check_end() -> void:
 		Clocks.check_objective(self)
 		Clocks.check_window(self)
 		Twist.poll(self)
-
-
-## A stealth-only gig's alarm went up (HOUSE-RULE, owner Wave 2): the job is blown. Nothing the
-## crew does now wins it; they get out the way they came (the extraction zone) and are paid nothing.
-func blow() -> void:
-	if blown:
-		return
-	blown = true
-	say("The alarm's up. The job's blown: get out.")
-	events.append({"type": "blown", "unit": Clocks._anchor(self)})
-
-
-## Everyone on the crew still standing is in the extraction zone (a blown job: WITHDRAW's test).
-func can_withdraw_all() -> bool:
-	var up := units.filter(func(u): return u.team == 0 and not is_hostage(u) and u.c.can_act())
-	return not up.is_empty() and up.all(func(u): return extract_cells.has(u.pos))
 
 
 ## The job itself is done (Objective.check_end said "won"): it never ends the gig on the spot
