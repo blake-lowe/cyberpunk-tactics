@@ -128,9 +128,15 @@ func test_extraction_is_sometimes_another_exit() -> void:
 		if moved <= 3:   # the Encounter's extraction zone follows (not an escort's: its client meets the crew at the start)
 			var crew: Array[Combatant] = [Recruit.generate(dice, "solo", "edgerunner", "Vex")]
 			var e := Encounter.setup(m, Dice.new(s), crew, "snatch")
+			var goals := e.obj.goal_cells()
+			var out := Objective.nearest_walk(e.nav.distance_field(ex, {}, 4000), goals, m.street)
+			var back := Objective.nearest_walk(e.nav.distance_field(e.extract_cells.keys(), {}, 4000), goals, m.street)
 			GigSetup.apply_exit(e, m)
-			assert_eq(e.extract_cells.size(), ex.size(), "%s: the gig's extraction zone" % label)
-			assert_true(ex.all(func(v): return e.extract_cells.has(v)), "%s: is the exit" % label)
+			if out > Objective.WALK_CAP and out > back:   # past the walking cap from the package: the way in stays the way out
+				assert_true(dep.all(func(v): return e.extract_cells.has(v)), "%s: kept the deploy zone (%d squares to the exit)" % [label, out])
+			else:
+				assert_eq(e.extract_cells.size(), ex.size(), "%s: the gig's extraction zone" % label)
+				assert_true(ex.all(func(v): return e.extract_cells.has(v)), "%s: is the exit" % label)
 			var crew2: Array[Combatant] = [Recruit.generate(dice, "solo", "edgerunner", "Vex")]
 			var e2 := Encounter.setup(m, Dice.new(s), crew2, "escort")
 			GigSetup.apply_exit(e2, m)

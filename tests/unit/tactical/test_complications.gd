@@ -148,12 +148,32 @@ func test_lieutenant_medic() -> void:
 	assert_eq(lts.filter(func(u): return u.c.skill_base("first_aid") == 14 and u.c.skill_base("paramedic") == 14).size(), 1)
 
 
-func test_unsupported_fx_are_logged_and_skipped() -> void:
+## Owner approved 2026-11-29 (playtest: "Not modelled yet, skipped: trap." in the log and a
+## BOOBY TRAP on the round tab that wasn't there): a row with nothing modelled is never drawn,
+## forced or rolled, and nothing about skipped fx reaches the log.
+func test_unmodelled_rows_are_never_drawn() -> void:
 	var e := _enc({"tier": "lieutenant", "roll": 7}, 2)   # the grenade trap
-	assert_true("trap" in e.complication.skipped)
-	assert_true(e.log.any(func(l): return String(l).begins_with("Not modelled yet")))
+	assert_true(e.complication.is_empty(), "a forced trap row: no complication at all")
 	var e8 := _enc({"tier": "lieutenant", "roll": 8}, 2)   # studied the crew: {} in the data
-	assert_true("the whole entry" in e8.complication.skipped)
+	assert_true(e8.complication.is_empty())
+	assert_false(Complication.modelled_row({"fx": {"trap": "grenade"}}))
+	assert_false(Complication.modelled_row({"fx": {}}))
+	assert_true(Complication.modelled_row({"fx": {"add_units": 2}}))
+	assert_true(Complication.modelled_row({"fx": {"choose": [{"trap": 1}, {"kit": "smoke"}]}}))
+	var e2 := _enc({}, 1)
+	for tier in Complication.TIERS:
+		for s in range(1, 16):
+			e2.dice = Dice.new(s)
+			e2.log.clear()
+			var out := Complication.start(e2, {"tier": tier})
+			assert_false(out.is_empty(), "a rolled row always comes up with something played")
+			if not out.is_empty():
+				var row: Dictionary = {}
+				for r in Complication.table(tier):
+					if int(r.get("roll", 0)) == int(out.roll):
+						row = r
+				assert_true(Complication.modelled_row(row), "%s row %d is played" % [tier, int(out.roll)])
+			assert_false(e2.log.any(func(l): return String(l).contains("odelled")), "no dev text in the log")
 
 
 func test_mini_boss_promotion() -> void:

@@ -121,8 +121,13 @@ extends RefCounted
 ##     migration rolls no dice). The contacts are the fixers on the v24 board (from_dict falls back
 ##     to the safehouse district's fixers when there are none). The crew gets an empty `lifepath`,
 ##     and the save is marked `roll_lifepaths` so from_dict rolls each one theirs.
+## v26: the campaign can end (owner approved playtest fixes, 2026-11-29). The save keeps `over`
+##     ({day, gigs, reason}; {} while the campaign runs): a v25 save gets {} and Campaign.from_dict
+##     checks it on load (Campaign.check_over: a crew all gone with no way to hire another ends it
+##     there). A board offer the crew took and quit may carry `arrived` ([day, minutes]: when the
+##     crew got there; taking it again at that time costs no second drive), which no v25 offer has.
 
-const CURRENT := 25
+const CURRENT := 26
 
 
 ## Upgrade `d` (a parsed save) to CURRENT. Returns {} for a save from a newer build, which this
@@ -158,6 +163,7 @@ static func migrate(d: Dictionary) -> Dictionary:
 			22: _v22_to_v23(d)
 			23: _v23_to_v24(d)
 			24: _v24_to_v25(d)
+			25: _v25_to_v26(d)
 		v += 1
 		d["version"] = v
 	return d
@@ -482,3 +488,8 @@ static func _v24_to_v25(d: Dictionary) -> void:
 		if c is Dictionary and not (c as Dictionary).get("lifepath") is Dictionary:
 			c["lifepath"] = {}
 	d["roll_lifepaths"] = true
+
+
+static func _v25_to_v26(d: Dictionary) -> void:
+	if not d.get("over") is Dictionary:
+		d["over"] = {}

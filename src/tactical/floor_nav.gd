@@ -41,18 +41,49 @@ static func is_stair(m: TacMap, v: Vector3i) -> bool:
 	return not links(m, v).is_empty()
 
 
-## GO UP / GO DOWN for the active unit: {ok, dest, run, reason}. `ok` only when the move along the
-## link fits this turn: in the move range (`moves`, Encounter.move_options) or the Run range
-## (`runs`, Encounter.run_options, which spends the Action).
-static func go(m: TacMap, pos: Vector3i, dir: int, moves: Dictionary, runs: Dictionary) -> Dictionary:
+## GO UP / GO DOWN for the active unit: {ok, dest, run, reason, way}. `ok` only when the move along
+## the link fits this turn: in the move range (`moves`, Encounter.move_options) or the Run range
+## (`runs`, Encounter.run_options, which spends the Action). `occupied` (Encounter.occupied): a unit
+## on the square it leads to is the reason it can't (playtest: a teammate on the lift shaft above
+## read as "not enough movement"). `way`: "elevator", "ladder" or "stairs" (way).
+static func go(m: TacMap, pos: Vector3i, dir: int, moves: Dictionary, runs: Dictionary, occupied: Dictionary = {}) -> Dictionary:
 	var dest := step(m, pos, dir)
+	var w := way(m, pos, dest)
 	if dest == NONE:
-		return {"ok": false, "dest": NONE, "run": false, "reason": "no stairs that way"}
+		return {"ok": false, "dest": NONE, "run": false, "reason": "no stairs that way", "way": w}
 	if moves.has(dest):
-		return {"ok": true, "dest": dest, "run": false, "reason": ""}
+		return {"ok": true, "dest": dest, "run": false, "reason": "", "way": w}
 	if runs.has(dest):
-		return {"ok": true, "dest": dest, "run": true, "reason": ""}
-	return {"ok": false, "dest": dest, "run": false, "reason": "not enough movement (or the way is blocked)"}
+		return {"ok": true, "dest": dest, "run": true, "reason": "", "way": w}
+	if occupied.has(dest):   # a unit at the other end: that's why, not the movement
+		var at := ("the elevator " + ("above" if dir > 0 else "below")) if w == "elevator" else \
+			("the %s of the %s" % ["top" if dir > 0 else "foot", w])
+		return {"ok": false, "dest": dest, "run": false, "reason": "someone is standing at " + at, "way": w}
+	return {"ok": false, "dest": dest, "run": false, "reason": "not enough movement left", "way": w}
+
+
+## What links `pos` to `dest`: "elevator" (a lift shaft), "ladder" (a ladder or fire escape:
+## TacMap.connectors) or "stairs".
+static func way(m: TacMap, pos: Vector3i, dest: Vector3i) -> String:
+	for c in m.connectors:
+		if (c.a == pos and c.b == dest) or (c.b == pos and c.a == dest):
+			return "ladder"
+	if m.t(pos.z, pos.x, pos.y) == TacMap.T.ELEVATOR:
+		return "elevator"
+	return "stairs"
+
+
+## The GO UP / GO DOWN tooltip: "Take the elevator up", "Climb the ladder down", with what it costs
+## and, when it can't, why.
+static func tooltip(g: Dictionary, dir: int) -> String:
+	var w := String(g.get("way", "stairs"))
+	var d := "up" if dir > 0 else "down"
+	var s := ("Climb the ladder %s" % d) if w == "ladder" else ("Take the %s %s" % [w, d])
+	if bool(g.get("run", false)):
+		s += " (uses your Action)"
+	if not bool(g.get("ok", false)) and String(g.get("reason", "")) != "":
+		s += " · " + String(g.reason)
+	return s
 
 
 ## The floor to view after a unit's move ends at `end_z`: crew moves are followed, foes only when

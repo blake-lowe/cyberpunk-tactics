@@ -100,7 +100,8 @@ func test_offers_come_from_district_fixers_at_canon_locations() -> void:
 				assert_true((l.hooks as Array).any(func(h): return String(g.kind) in h.gigs), "a hook naming the job")
 			var rng := Campaign.location_levels(l, String(g.faction))   # the code's level when it guards the place
 			assert_between(float(g.security), float(rng[0]), float(rng[1]), "the place's own level")
-			assert_eq(int(g.payment.base), int(RulesDB.gen("gigs.json").pay[str(int(g.security))]), "the job's rate (CPR p.381)")
+			if not g.get("famous", false):
+				assert_eq(int(g.payment.base), Campaign.rate(g), "the job's rate by its Security Code (gigs.json pay_code)")
 			assert_eq(int(g.pay), int(g.payment.eb), "the eb part of the payment (MissionBuilder)")
 			assert_true(World.has_faction(String(g.faction)) and Campaign.targetable(String(g.faction), String(g.kind)), "a target that takes the job")
 			assert_eq(SecurityCode.normalise(g.security_code), SecurityCode.normalise(l.security_code), "the location's code")

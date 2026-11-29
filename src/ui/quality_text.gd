@@ -99,11 +99,17 @@ static func is_exotic(weapon_id: String) -> bool:
 static func style(key: String, base: String) -> Dictionary:
 	var q := quality_of(key)
 	var fk := font_key(key)
+	var named := base   # as the caller had it: Poor gear that isn't a weapon keeps it
 	if q != "standard":
 		base = strip_quality(base)
 	var st := {"text": base, "colour": null, "font": null, "scale": 1.0, "sheen": q == "excellent", "tint": REST_TINT if q == "excellent" else 0.0, "quality": q, "font_key": fk}
 	if q == "poor":
-		st.text = base.to_lower() if poor_case() == "lower" else alt_case(base)
+		# the cased look is a weapon's (owner approved 2026-11-29, playtest: a Poor deck read as a
+		# lower-case "cyberdeck" among the market's names): other Poor gear keeps its name and the word
+		if Items.section(_norm(key)) == "weapon":
+			st.text = base.to_lower() if poor_case() == "lower" else alt_case(base)
+		else:
+			st.text = named
 		st.colour = rust(Items.base_id(_norm(key)))
 	if fk != "":
 		var spec := family(fk)
@@ -135,7 +141,7 @@ static func weapon_style(w: Weapon, base: String) -> Dictionary:
 	return style(Items.key_of_weapon(w) if w != null else "", base)
 
 
-## How Poor names are cased: "alternating" (default) or "lower".
+## How Poor weapon names are cased: "alternating" (default) or "lower".
 static func poor_case() -> String:
 	if poor_case_override != "":
 		return poor_case_override

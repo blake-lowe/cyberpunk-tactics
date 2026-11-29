@@ -196,7 +196,7 @@ func _do(mode: String, n: int) -> void:
 			get_tree().change_scene_to_file(BASE)
 		"load":
 			var c := Campaign.load_from(SaveSlots.path(n))
-			if c == null or c.crew.is_empty():
+			if c == null or (c.crew.is_empty() and c.over.is_empty()):   # a campaign that ended loads to its end screen
 				_note.text = "Slot %d can't be loaded (damaged, or saved by a newer build)." % n
 				return
 			Campaign.slot = n

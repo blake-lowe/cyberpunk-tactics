@@ -65,6 +65,21 @@ static func cut(rank: int) -> int:
 	return int(db().fees.per_rank) * maxi(0, rank)
 
 
+## The least a pitch from any of `fixer_ids` can cost at signing (its tier's fee at its lowest
+## Reputation, plus the fixer's cut); -1 with none of them a known fixer. Campaign.check_over.
+static func least_cost(fixer_ids: Array) -> int:
+	var best := -1
+	for id in fixer_ids:
+		var fx := World.fixer(String(id))
+		if fx.is_empty():
+			continue
+		var rank := int(fx.get("rank", 1))
+		var t := tier(rank)
+		var c := signing_fee(t, int((t.rep as Array)[0])) + cut(rank)
+		best = c if best < 0 else mini(best, c)
+	return best
+
+
 ## What a pitch costs at signing: fee plus cut.
 static func cost(p: Dictionary) -> int:
 	return int(p.get("fee", 0)) + int(p.get("cut", 0))

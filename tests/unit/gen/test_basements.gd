@@ -12,13 +12,13 @@ static var _cache: Dictionary = {}
 ## before below-grade storeys existed, and re-captured when params.deploy (near / far deploy
 ## zones, playtest round 4) changed every map's params and the near scenes' deploy zones. Scenes built from DistrictGen are left out (other work tunes
 ## district profiles), as are the three set pieces that now dig down.
-const GOLDEN := {   # re-captured 2026-11-10: floor-plan pass (stair halls by plate size, two-square corridors, stacked skeleton)
+const GOLDEN := {   # re-captured 2026-11-10: floor-plan pass (stair halls by plate size, two-square corridors, stacked skeleton); badlands, corp_campus, rail_yard, shipyard, undercity re-captured 2026-11-29: far starts within the walking cap (SceneGen.FAR_DEPLOY_WALK)
 	# re-captured 2026-11-28 (w1 plots): every lone building is a new plot (PlotGen); near deploy zones name their
 	# way in (entry) and lone / megablock params carry exit_elsewhere, so those maps and the set pieces built on
 	# them changed (the megablock also gets pavement furniture); the far scenes (badlands, campus, rail yard, shipyard, undercity, main_port) did not
 	"arcology/6/": "71c3be1ee5ef224c0e2010fe2070337ff31765af3299b7f6b086c8dce98ea5e4",
-	"badlands/9/": "832cf984f2a5e2ef2861aa65b4fa0d211b542e458f6a8bce0e40f191b1886b08",
-	"corp_campus/12/": "06e60a23a0e79362706493048072dbcb81241f278951a9e7ddcd0a2f392d0842",
+	"badlands/9/": "4669bbe93828b41aa54c0d8f07e35687b97351c19d9502f5b302a834c814a55c",
+	"corp_campus/12/": "ac0b218632a1def2bbc61cb9f918c98810db0726fa474f7c0353dc030ac20c3e",
 	"lone_building/11/": "04f48613da7964eb6fb72d3450d230e4c24615ffaf3b6e4f31e2bdcead972984",
 	"lone_building/11/main_port": "e0054ffcbe8a8863fadb26e20b5cd44cd9881e4f7e9c4ed7a32353bd3a6cffa4",
 	"lone_building/11/norcal_potentilla": "1ebf9843833d8ce60e42518a7f94f6d0a7665837972fbdef3103112a26ff43a7",
@@ -29,10 +29,10 @@ const GOLDEN := {   # re-captured 2026-11-10: floor-plan pass (stair halls by pl
 	"lone_building/2024/totentanz": "07125efc367e2c82ac9d682a448654a393f0e7979092f0cf3ffe40a600a4de77",   # re-captured: its near deploy zone sat beside the plaza camera access point (SceneGen.AP_CLEAR_M)
 	"lone_building/77031/the_estates": "e97a2110928eb72e9a7a21557f9250867fc7c4dc95144b27a47ba099231caec3",
 	"megablock/5/": "7f2073ec3ce00044ec6722362e0c28df2f24df14bd046cc6e500f4fbc2584818",
-	"rail_yard/4/": "5043f7c4086b1ea0a8412cb22262e4d0590ff51f2004da1d44f5d8204bf0807d",
-	"shipyard/3/": "a420cbded62428c2349549f44ec6c5f46abd72b9d95f53acc1b563cfaa83a412",
+	"rail_yard/4/": "dcc4653291086c16bcaf97389a178e68ffa71060a38c76dedee5f5e6f76ecc52",
+	"shipyard/3/": "a560f758fc0253c8a11cbf7eb4ad15ab77a48e2dc7c9d0ecedd937c1e0669dcd",
 	"skirmish/7/": "2184274ebbf4116096743de8f9c8d83b88fc13dd98968f91f0afec8ecd1c1d6d",
-	"undercity/8/": "20f725406e7ec7ffb15697b1a3398e1c5918ba9b7fe01d85d8b25cd3d0fc1e56",
+	"undercity/8/": "54429e9067bb5fd38e681d08214df9afce92abbba84401a731318e9ff251570c",
 }
 
 
@@ -425,4 +425,5 @@ func test_objectives_anchor_in_an_ordinary_basement() -> void:
 				assert_true(m.rooms[l].get("below", false), "%s seed %d: in a basement room (%s)" % [site, s, m.rooms[l].kind])
 			e.next_turn()
 			assert_eq(e.state, "playing", "%s seed %d: playable" % [site, s])
-	assert_true(below >= 3, "the package sits below the street on some maps (%d of 9)" % below)
+	# (fewer since the walking cap, Objective.WALK_CAP: a basement store past it isn't picked)
+	assert_true(below >= 1, "the package sits below the street on some maps (%d of 9)" % below)

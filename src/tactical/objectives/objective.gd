@@ -10,6 +10,20 @@ extends RefCounted
 ## state. Rules only: no Nodes; the view turns marks() into markers.
 
 const DIR := "res://src/tactical/objectives/"
+## HOUSE-RULE (owner approved 2026-11-29, playtest: an 89-square walk to an escort's rendezvous, a
+## File 111 squares and two floors up, an extraction 66 squares the far way): the most walking a
+## gig asks from the deploy zone to what the job is about (goal_cells), and from there to the way
+## out. Measured as a unit moves (Nav: stairs and lifts 1 a floor, ladders 2, round every wall and
+## locked door, the planners' own field), plus FLOOR_WALK for each floor between the street and
+## the goal (finding the stairwell, a fresh floor to clear). 35 is about three rounds of Move and
+## Run for a MOVE 6 runner, six of walking. The placers (ObjectiveSpots, Encounter.secure_cell, an
+## escort's rendezvous, a data job's access point, GigSetup.apply_exit) keep to it where the map
+## lets them; tests/unit/tactical/test_walk_cap.gd surveys it across seeds.
+const WALK_CAP := 35
+const FLOOR_WALK := 2
+## The placers keep this much inside the cap (in_reach): a machine or terminal is worked from the
+## square beside it, a step further than its own.
+const PLACE_MARGIN := 2
 
 var e: Encounter
 var o: Dictionary = {}     ## the objective state (Encounter.objective)
@@ -180,6 +194,50 @@ func focus_cell() -> Vector3i:
 	return Vector3i(-1, -1, -1)
 
 
+## The squares the crew walks to for the job (the walking cap, WALK_CAP): a standable square on or
+## beside the focus unit or the focus square. [] for a job with no one place (a gang hit).
+func goal_cells() -> Array:
+	var at := focus_cell()
+	var fu := focus_unit()
+	if fu >= 0 and fu < e.units.size():
+		at = e.units[fu].pos
+	return stand_round(e, at)
+
+
+## `at` and the squares round it a unit can stand on ([] for no square): a machine or a terminal on
+## its own square is worked from beside it.
+static func stand_round(enc: Encounter, at: Vector3i) -> Array:
+	if at.x < 0:
+		return []
+	var out: Array = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var v := Vector3i(at.x + dx, at.y + dy, at.z)
+			if enc.m.inb(v.x, v.y) and enc.m.walkable(v.z, Vector2i(v.x, v.y)):
+				out.append(v)
+	return out
+
+
+## The walk to `v` the cap counts (WALK_CAP): `field`'s cost there plus FLOOR_WALK a floor from the
+## street. Far past the cap when `field` doesn't reach it.
+static func walk_cost(field: Dictionary, v: Vector3i, street: int) -> int:
+	return int(field.get(v, 1 << 20)) + FLOOR_WALK * absi(v.z - street)
+
+
+## Within the cap (WALK_CAP, less PLACE_MARGIN) by `field`: where a placer may put the job.
+static func in_reach(field: Dictionary, v: Vector3i, street: int) -> bool:
+	return walk_cost(field, v, street) <= WALK_CAP - PLACE_MARGIN
+
+
+## The shortest counted walk (walk_cost) from `field`'s sources to any of `cells`; far past the
+## cap when none is reached.
+static func nearest_walk(field: Dictionary, cells: Array, street: int) -> int:
+	var best := 1 << 20
+	for v in cells:
+		best = mini(best, walk_cost(field, v, street))
+	return best
+
+
 # --- Extraction (every job: owner, playtest v0.10.1) -------------------------------------------
 # The job done never ends the gig on the spot: Encounter sets o.extract (and o.done) the first time
 # check_end() says "won", and the gig is won when every crew member still standing is in the
@@ -193,7 +251,15 @@ func extracting() -> bool:
 
 ## The round tab's step: current_step() until the job is done, then the way out.
 func step() -> String:
+	if e.state != "playing":   # over: never a step still to take (playtest: a lost defend read REACH EXTRACTION)
+		return {"won": "GIG COMPLETE", "fled": "WITHDREW"}.get(e.state, "GIG FAILED")
 	return "REACH EXTRACTION" if extracting() else current_step()
+
+
+## A line of the job's own for the round tab, under the step ("TARGET ESCAPES IN 3": a mark on
+## the run), or "" for none.
+func shape_line() -> String:
+	return ""
 
 
 ## The marks the view draws: marks() until the job is done, then the extraction zone.

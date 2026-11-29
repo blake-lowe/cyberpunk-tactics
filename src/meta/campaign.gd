@@ -100,6 +100,9 @@ var favours: Array[Dictionary] = []
 var recent: Array[Dictionary] = []
 ## The day the next famous-place offer is due (_famous_offer: about once a week). Saved.
 var famous_due := 0
+## The campaign is over (check_over): {day, gigs, reason}; {} while it runs. Saved, so loading a
+## finished campaign shows its end, not an empty safehouse.
+var over := {}
 
 
 ## The running campaign: the one in memory, else the save, else a new game.
@@ -107,7 +110,7 @@ static func ensure_current() -> Campaign:
 	if current == null:
 		SaveSlots.migrate_legacy()
 		current = load_from()
-		if current == null or current.crew.is_empty():
+		if current == null or (current.crew.is_empty() and current.over.is_empty()):
 			current = new_game(int(Time.get_unix_time_from_system()) % 100000)
 	return current
 
@@ -297,6 +300,23 @@ func _diversify(g: Dictionary, used: Dictionary) -> void:
 		return
 
 
+## An offer's rate in eb, before the payment step splits it (MissionBuilder), times `mult` (a
+## unique, famous or tower job's). HOUSE-RULE (gigs.json pay_code, owner approved 2026-11-29): it
+## follows the Security Code the board shows (NC2045 p.7), never the hidden 1-3 level, so a higher
+## code never pays less at the same intensity, nor a heavier intensity at the same number: base at
+## the pivot number, doubling every `doubling` points, times the intensity's multiplier, rounded
+## to `step`. A gig with no code is rated by its level's fallback code (SecurityCode.from_level).
+static func rate(gig: Dictionary, mult := 1.0) -> int:
+	var pc: Dictionary = RulesDB.gen("gigs.json").get("pay_code", {})
+	var c := SecurityCode.normalise(gig.get("security_code"))
+	if c.is_empty():
+		c = SecurityCode.from_level(int(gig.get("security", 1)))
+	var v := float(pc.get("base", 1000)) * pow(2.0, (float(c.n) - float(pc.get("pivot", 5))) / maxf(1.0, float(pc.get("doubling", 4))))
+	v *= float((pc.get("intensity", {}) as Dictionary).get(String(c.intensity), 1.0)) * mult
+	var step := maxi(1, int(pc.get("step", 50)))
+	return maxi(step, roundi(v / step) * step)
+
+
 ## The scene a gig is played as: its set piece's (SetPieces.scene_of), else its own.
 static func played_scene(gig: Dictionary) -> String:
 	var sp := String(gig.get("setpiece", ""))
@@ -327,7 +347,7 @@ func _city_offer(g: Dictionary, kind: String, sec: int, known: int, used: Dictio
 ## The offer for a `kind` job at canon location `lid` (_city_offer, _famous_offer): its level is
 ## `sec` within the place's own range, or `force_level` when one is given (a famous place's job,
 ## whose rate is the level's times `pay_mult`).
-func _offer_at(g: Dictionary, lid: String, kind: String, sec: int, known: int, mt: Dictionary = {}, force_level := 0, pay_mult := 1.0) -> Dictionary:
+func _offer_at(_g: Dictionary, lid: String, kind: String, sec: int, known: int, mt: Dictionary = {}, force_level := 0, pay_mult := 1.0) -> Dictionary:
 	var l := World.location(lid)
 	var did := String(l.get("district", ""))
 	var fid := _target_for(l, kind)
@@ -342,12 +362,13 @@ func _offer_at(g: Dictionary, lid: String, kind: String, sec: int, known: int, m
 	var where := String(World.district(did).get("name", did))
 	var gig := {"kind": kind, "fixer": String(fx.get("name", "A fixer")), "fixer_id": String(fx.get("id", "")),
 		"faction": fid, "location": lid, "district": did, "hook": hook,
-		"security": level, "pay": int(int(g.pay[str(level)]) * pay_mult), "seed": dice.rng.randi_range(1, 99999)}
+		"security": level, "pay": 0, "seed": dice.rng.randi_range(1, 99999)}
 	gig.merge(_place_of(l))
 	if kind == "escort":
 		_escort_route(gig, did)
 	gig["mood"] = gig_mood(int(gig.seed), did, String(gig.scene))   # its weather (Atmosphere, NCW odds)
 	gig.merge(codes_for(gig, did), true)
+	gig["pay"] = rate(gig, pay_mult)   # by its Security Code, as the board shows it
 	if not mt.is_empty():
 		gig["mission"] = mt
 	build_mission(gig)
@@ -773,11 +794,12 @@ func _unique_offer(g: Dictionary, used: Dictionary = {}) -> void:
 	var fx := _pick_fixer("", kind, best_reputation())
 	slots.merge({"fixer": String(fx.get("name", "A fixer")), "place": String(l.name).trim_prefix("The ")}, true)
 	var gig := {"id": "%d-u" % day, "kind": kind, "fixer": slots.fixer, "fixer_id": String(fx.get("id", "")), "faction": slots.faction,
-		"security": sec, "unique": true, "pay": int(int(g.pay[str(sec)]) * float(t.pay_mult)), "seed": dice.rng.randi_range(1, 99999)}
+		"security": sec, "unique": true, "pay": 0, "seed": dice.rng.randi_range(1, 99999)}
 	gig.merge(_place_at(lid))
 	var did := String(l.get("district", ""))
 	gig["mood"] = gig_mood(int(gig.seed), did, String(gig.scene))   # its weather (Atmosphere, NCW odds)
 	gig.merge(codes_for(gig, did), true)
+	gig["pay"] = rate(gig, float(t.pay_mult))
 	build_mission(gig, {"payment": "eb", "focus": String(t.get("focus", ""))})   # a personal job pays its promised eb
 	slots.merge(MissionBuilder.item_slots(gig.focus), true)
 	gig["title"] = _fill(_pick(_titles_for(t, String(slots.faction))), slots)
@@ -917,13 +939,13 @@ func tower_gig(g: Dictionary, lid: String, kind := "", bid := "sky") -> Dictiona
 	var floors := "floors %d-%d" % [int(b.storeys[0]), int(b.storeys[1])]
 	var gig := {"kind": kind, "fixer": String(fx.get("name", "A fixer")), "fixer_id": String(fx.get("id", "")),
 		"faction": fid, "location": lid, "district": did, "hook": hook,
-		"security": level, "pay": int(int(g.pay[str(level)]) * float(g.get("tower", {}).get("pay_mult", 1.0))),
-		"seed": dice.rng.randi_range(1, 99999)}
+		"security": level, "pay": 0, "seed": dice.rng.randi_range(1, 99999)}
 	gig.merge(tower_place(lid, bid))
 	gig["sky"] = tower_sky(int(gig.seed))
 	gig["hour"] = tower_hour(String(gig.sky))   # the clock agrees with the sky (Daylight)
 	gig["mood"] = tower_mood(int(gig.seed), did)
 	gig.merge(codes_for(gig, did), true)
+	gig["pay"] = rate(gig, float(g.get("tower", {}).get("pay_mult", 1.0)))
 	build_mission(gig)
 	var pitch := MissionBuilder.pitch(gig, World.display_name(fid))
 	var extra := hook if hook != "" else "the gig is %s up, on %s." % ["%d storeys" % int(b.storeys[0]), floors]
@@ -1098,7 +1120,39 @@ func accept(index: int, timed := false) -> Dictionary:
 	if timed and g.get("deadline") is Dictionary:
 		g = g.duplicate(true)
 		g["timed"] = true
-	return _start_gig(g)
+	var out := _start_gig(g)
+	if not out.is_empty():   # the crew is on site now: quitting and taking it again costs no second drive or wait
+		(board[index] as Dictionary)["arrived"] = [day, minutes]
+	return out
+
+
+## Is the crew still on site for offer `g`: it was taken (accept) and the clock hasn't moved since
+## (the gig was quit without being settled, and nothing else took time)? Then taking it again
+## costs no drive and no wait (owner approved 2026-11-29: a retake was charged a day each time).
+func still_there(g: Dictionary) -> bool:
+	var a: Variant = g.get("arrived")
+	return a is Array and (a as Array).size() == 2 and int(a[0]) == day and int(a[1]) == minutes
+
+
+## How many days from today taking offer `g` now starts its job (0 today, 1 tomorrow): the drive,
+## then the wait for its hour (wait_minutes), which a drive that gets there after today's hour
+## carries into the next day.
+func start_in_days(g: Dictionary) -> int:
+	if not g.has("hour") or still_there(g):
+		return 0
+	var drive := maxi(0, travel_minutes(g))
+	return (minutes + drive + wait_minutes(g, drive)) / DAY_MINUTES
+
+
+## When an offer's job is, from today, as the board shows it: "22:00 · NIGHT", "TOMORROW 02:00 ·
+## AFTER MIDNIGHT", "DAY 6 · 13:00 · DAY". "" for an offer with no hour.
+func when_label(g: Dictionary) -> String:
+	if not g.has("hour"):
+		return ""
+	var n := start_in_days(g)
+	var b := Daylight.band(int(g.hour), String(g.get("sky", ""))).replace("_", " ").to_upper()
+	var pre := "" if n <= 0 else ("TOMORROW " if n == 1 else "DAY %d · " % (day + n))
+	return "%s%02d:00 · %s" % [pre, int(g.hour), b]
 
 
 ## DEV ONLY (the CUSTOM GIG (DEV) card, developer mode): take the gig the builder's form makes
@@ -1111,6 +1165,34 @@ func accept_custom(form: Dictionary) -> Dictionary:
 		last_custom = (g.form as Dictionary).duplicate(true)
 		dev_gigs += 1
 	return out
+
+
+## The Role `gig`'s objective can't be done without (objectives.json needs_role) that nobody on
+## the crew who would go has, as the board says it ("Netrunner"); "" when it needs none or the crew
+## has one. A data theft is done only in the NET (Interface, CPR core p.197).
+func missing_role(gig: Dictionary) -> String:
+	var need := String((RulesDB.gen("objectives.json").get(objective_for(gig), {}) as Dictionary).get("needs_role", ""))
+	if need == "" or gig_crew(gig).any(func(c): return c.role == need):
+		return ""
+	return need.capitalize()
+
+
+## Is the campaign over? Once nobody on the crew is left alive and no new crew can be had: no pitch
+## open now is affordable, and either no fixer will send word again (no contacts) or the eb is short
+## of the cheapest pitch any contact could send (Hiring.least_cost). Nothing else brings in money
+## without a crew (gear isn't sold back). Marks `over` (and logs it) the first time; true after.
+## Owner approved 2026-11-29 (playtest: a wiped crew with 0 eb sat in a safehouse it couldn't leave).
+func check_over() -> bool:
+	if not over.is_empty():
+		return true
+	if not alive_crew().is_empty() or cheapest_pitch() >= 0:
+		return false
+	var least := Hiring.least_cost(contacts)
+	if least >= 0 and eb >= least and crew.size() < CREW_MAX:
+		return false   # rest a day: word comes when the board turns over
+	over = {"day": day, "gigs": gigs_done, "reason": "wiped"}
+	say("Nobody's left on the crew and there's no money to hire another. The campaign is over.")
+	return true
 
 
 ## Those of the crew who go on `gig`: everyone alive who can act, or the ones a dev gig names.
@@ -1126,15 +1208,18 @@ func gig_crew(gig: Dictionary) -> Array[Combatant]:
 func _start_gig(gig: Dictionary) -> Dictionary:
 	if gig_crew(gig).is_empty():
 		return {}
+	var there := still_there(gig)   # taken, quit and taken again with no time gone by: already on site
 	active_gig = gig.duplicate(true)
+	active_gig.erase("arrived")
 	var drive := travel_minutes(active_gig)   # NC2045 p.18: the drive out from the safehouse district
-	var wait := wait_minutes(active_gig, drive)   # an offer's job is at its own hour (offer_hour): the crew sets out to be there by then
+	var wait := 0 if there else wait_minutes(active_gig, drive)   # an offer's job is at its own hour (offer_hour): the crew sets out to be there by then
 	if drive > 0:
-		active_gig["travel_minutes"] = drive
+		active_gig["travel_minutes"] = drive   # (the drive home, after the gig)
 	if wait > 0:
 		active_gig["wait_minutes"] = wait
 	var day0 := day
-	advance_minutes(maxi(0, drive) + wait)
+	if not there:
+		advance_minutes(maxi(0, drive) + wait)
 	if not active_gig.has("hour"):   # the hour the crew gets there: the map is lit by it (Daylight), as the street is rolled for it
 		active_gig["hour"] = minutes / 60
 	if not active_gig.has("mood"):   # an offer from before the weather pass: its weather now (gig_mood)
@@ -1152,12 +1237,16 @@ func _start_gig(gig: Dictionary) -> Dictionary:
 		add_contact(String(active_gig.get("fixer_id", "")))
 		_enemy_hook(active_gig)
 	say("%sTook '%s' from %s." % ["[DEV] " if active_gig.get("dev", false) else "", active_gig.title, active_gig.fixer])
+	if missing_role(active_gig) != "":
+		say("Nobody on the crew is a %s: this job can't be done without one." % missing_role(active_gig))
 	if intel > 0 and active_gig.has("intel"):   # the intel was on this board: taking a job spends it
 		intel -= 1
 		say("The fixer's intel said it would %s." % ("run into trouble" if String(active_gig.intel) == "trouble" else "run clean"))
 	if wait >= 60:
 		say("The job is at %s%s." % [time_label(), " the next day" if day == day0 + 1 else (" in %d days" % (day - day0) if day > day0 + 1 else "")])
-	if drive > 0:
+	if there:
+		say("The crew is still at %s." % place_name(active_gig))
+	elif drive > 0:
 		say("Drove %d minutes from %s to %s." % [drive,
 			String(World.district(safehouse_district).get("name", safehouse_district)), district_name(active_gig)])
 	return active_gig
@@ -1316,6 +1405,7 @@ func resolve(e: Encounter) -> Dictionary:
 	advance_minutes(after_gig_minutes(gig, e.init.round_num if e.init != null else 0))
 	refresh_board()
 	update_market()
+	report["over"] = check_over()
 	return report
 
 
@@ -2516,6 +2606,17 @@ func therapist_for(patient: Combatant) -> Combatant:
 ## rolls TECH + Medical Tech vs DV15. Success frees the patient of one addiction, and for a year they
 ## automatically fail that drug's Secondary Effect roll; failure wastes the week and the materials.
 ## Returns {} if it can't be done, else {success}.
+## The chance (0-1) the crew's therapist (therapist_for) makes therapy `id` (data/gear therapy:
+## addiction_therapy, standard_humanity_therapy, extreme_humanity_therapy) work on `c`: their
+## therapy base vs its DV (Check.chance_vs_dv); -1 with nobody to give it. The Med Bay's buttons show it.
+func therapy_chance(c: Combatant, id: String) -> float:
+	var doc := therapist_for(c)
+	if doc == null:
+		return -1.0
+	var fx: Dictionary = RulesDB.gear("therapy", id).get("fx", {})
+	return Check.chance_vs_dv(doc.therapy_base(), int(fx.get("dv", 15)))
+
+
 func treat_addiction(c: Combatant, drug: String) -> Dictionary:
 	var fx: Dictionary = RulesDB.gear("therapy", "addiction_therapy").get("fx", {})
 	var doc := therapist_for(c)
@@ -2619,7 +2720,7 @@ func to_dict() -> Dictionary:
 		"fallen": fallen, "board": board, "recruits": recruits.map(func(c): return c.to_dict()), "log": log.slice(-50),
 		"rng_state": str(dice.rng.state), "stash": stash, "market": market, "debrief": debrief, "gigs_done": gigs_done,
 		"dev_gigs": dev_gigs, "dev_cheats": dev_cheats, "last_custom": last_custom, "intel": intel, "favours": favours, "leads": leads,
-		"recent": recent, "famous_due": famous_due, "contacts": contacts, "pitches": pitches, "turnover": turnover}
+		"recent": recent, "famous_due": famous_due, "contacts": contacts, "pitches": pitches, "turnover": turnover, "over": over}
 
 
 ## A campaign from a save dictionary, upgraded to the current format first (SaveMigrations).
@@ -2684,6 +2785,8 @@ static func from_dict(raw: Dictionary) -> Campaign:
 		if r is Dictionary:
 			c.recent.append({"location": String(r.get("location", "")), "district": String(r.get("district", "")), "scene": String(r.get("scene", ""))})
 	c.famous_due = int(d.get("famous_due", c.day))
+	if d.get("over") is Dictionary:
+		c.over = _ints(d.over)
 	c.update_market()   # a save from before markets (v5) gets one now
 	if bool(d.get("roll_lifepaths", false)):   # v25: the crew from before Lifepaths gets one now
 		c.roll_lifepaths()
@@ -2694,6 +2797,7 @@ static func from_dict(raw: Dictionary) -> Campaign:
 	if bool(d.get("refill_board", false)):   # v14 dropped its generic offers: canon ones take their places
 		c._fill_board(RulesDB.gen("gigs.json"), {})
 		c.foresee()
+	c.check_over()   # v26: a save from before the game-over screen, its crew all gone and no way to hire
 	return c
 
 

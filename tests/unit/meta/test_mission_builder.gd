@@ -50,11 +50,11 @@ func test_board_offers_are_new_style() -> void:
 			assert_true(MissionBuilder.fits(MissionBuilder.focus_def("%s/%s" % [gig.focus.category, gig.focus.id]), String(m.objective)), "%s fits %s" % [gig.focus.id, m.objective])
 			var p: Dictionary = gig.payment
 			assert_eq(int(gig.pay), int(p.eb), "pay is the payment's eb")
-			var rate := int(g.pay[str(int(gig.security))])
+			var rate := Campaign.rate(gig, float(g.famous.get("pay_mult", 1.0)) if gig.get("famous", false) else 1.0)   # by its Security Code (gigs.json pay_code)
 			if gig.get("unique", false):
 				assert_eq(String(p.type), "eb", "a personal job pays its promised eb")
 			elif String(gig.get("scene", "")) != "tower_top":
-				assert_eq(int(p.base), rate, "the job's rate (CPR p.381)")
+				assert_eq(int(p.base), rate, "the job's rate by its Security Code")
 	assert_true(seen >= 18, "%d offers" % seen)
 
 

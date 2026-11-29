@@ -59,7 +59,9 @@ static func migrate_legacy() -> bool:
 static func meta_for(c: Campaign) -> Dictionary:
 	var m := {"saved_unix": int(Time.get_unix_time_from_system()), "gigs_done": c.gigs_done, "day": c.day,
 		"crew": c.alive_crew().size(), "version": SaveMigrations.CURRENT}
-	if c.active_gig.is_empty():
+	if not c.over.is_empty():   # the campaign ended (Campaign.check_over)
+		m["where"] = "over"
+	elif c.active_gig.is_empty():
 		m["where"] = "safehouse"
 	else:
 		m["where"] = "gig"
@@ -119,7 +121,9 @@ static func describe(m: Dictionary) -> Dictionary:
 		return {"empty": false, "when": "Unreadable save", "gigs": "", "where": ""}
 	var g := int(m.get("gigs_done", 0))
 	var where := "Safehouse"
-	if String(m.get("where", "")) == "gig":
+	if String(m.get("where", "")) == "over":
+		where = "Campaign over"
+	elif String(m.get("where", "")) == "gig":
 		where = "Mid-gig: %s" % String(m.get("place", "unknown"))
 		if m.get("dev", false):
 			where += " (DEV GIG)"

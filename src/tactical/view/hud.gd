@@ -1375,7 +1375,7 @@ func round_tab(enc: Encounter) -> void:
 	if step != "":
 		_round_line(step, F_TERM, Hud.ts(15), Color(TEXT, 0.85))
 	for sl in shape_lines(enc):   # the job's shape (Campaign.shape): its window
-		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") else GOLD)
+		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") or sl.contains("ESCAPES") else GOLD)
 	var al := alert_lines(enc)
 	_round_line(al[0], F_DISPLAY, 20, RED if al[0] != "UNDETECTED" else CYAN)
 	for i in range(1, al.size()):
@@ -1409,6 +1409,9 @@ func _round_line(t: String, font: Font, fs: int, col: Color) -> Label:
 ## was taken on the clock.
 static func shape_lines(enc: Encounter) -> Array[String]:
 	var out: Array[String] = []
+	var own := enc.obj.shape_line() if enc.obj != null else ""   # the job's own (a mark on the run: TARGET ESCAPES IN 3)
+	if own != "":
+		out.append(own)
 	match enc.window_state:
 		"open":
 			var c := Clocks.get_clock(enc, "window")
@@ -1515,7 +1518,7 @@ func _refresh_tools(enc: Encounter, crew_turn: bool) -> void:
 		if show[k] and k in ["go_up", "go_down"]:   # a move, not an Action: lit when the flight fits this turn
 			var sg: Dictionary = stairs[1 if k == "go_up" else -1]
 			b.disabled = not crew_turn or not sg.ok
-			b.tooltip_text = ("Take the stairs %s" % ("up" if k == "go_up" else "down")) + (" (uses your Action)" if sg.run else "") + ("" if sg.ok else " · " + String(sg.reason))
+			b.tooltip_text = FloorNav.tooltip(sg, 1 if k == "go_up" else -1)
 		if show[k] and _is_grapple(k):   # every one is an Action, bar letting go of someone alive (p.177, p.184)
 			b.disabled = not crew_turn or (not t.action_available and not (k == "release" and g != null and g.live()))
 		var armed: bool = {"shot": stage == "attack", "chrome": stage == "chrome", "kit0": tool == "grenade", "medic": tool == "stabilize",
@@ -1990,6 +1993,9 @@ static func interact_card(enc: Encounter, id: String) -> String:
 				"spoof":   # Reclaiming Their Time (SPM p.26), with the odds now
 					var dv := int(Clocks.db().reclaim.get("dv", 15))
 					return action_help("spoof", "%d%% to win a die back" % roundi(Check.chance_vs_dv(Clocks.spoof_base(c), dv) * 100.0))
+				"bypass":   # the lock beside them (Encounter.bypass_lock), with the odds now
+					var dv := enc.bypass_dv(enc.lock_in_reach(enc.cur))
+					return action_help("bypass", "%d%% to open it" % roundi(Check.chance_vs_dv(enc.bypass_base(c), dv) * 100.0))
 				"tamper":
 					var base := c.skill_base("electronics_security_tech") - c.action_penalty()
 					return action_help("tamper", "%d%% to disable it" % roundi(Check.chance_vs_dv(base, Encounter.CAMERA_TAMPER_DV) * 100.0))

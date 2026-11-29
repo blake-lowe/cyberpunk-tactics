@@ -9,7 +9,7 @@ extends RefCounted
 ##
 ## Fair: every square handed out is one the crew can walk to from the deploy zone without
 ## bypassing a lock (the same field secure_cell reads), at least the spot's min_walk squares of
-## walking away, never on a door, stair, lift or device square, and a machine never on a square that
+## walking away and no more than the walking cap (Objective.WALK_CAP), never on a door, stair, lift or device square, and a machine never on a square that
 ## would close a way through. tests/unit/tactical/test_objective_spots.gd checks every spot type on
 ## many seeds. HOUSE-RULE: the weights are ours (the book leaves where a job's prize sits to the GM).
 ##
@@ -183,8 +183,8 @@ static func candidates(e: Encounter, d: Dictionary, target_sid: int, origin: Vec
 	var beside: Array = d.get("beside", [])
 	for cell in field:
 		var v: Vector3i = cell
-		if int(field[v]) < min_walk or occ.has(v) or dev.has(v) or e.extract_cells.has(v):
-			continue
+		if int(field[v]) < min_walk or occ.has(v) or dev.has(v) or e.extract_cells.has(v) or not Objective.in_reach(field, v, m.street):
+			continue   # (never past the walking cap: Objective.WALK_CAP)
 		if not m.walkable(v.z, Vector2i(v.x, v.y)) or m.has_cover_at(v.z, Vector2i(v.x, v.y)) or m.hazard(v) in Hazards.HARMFUL:
 			continue   # never in the flames, a hot zone or a spill (Hazards)
 		var tile := m.t(v.z, v.x, v.y)

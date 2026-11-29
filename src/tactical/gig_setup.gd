@@ -37,7 +37,8 @@ static func for_campaign(camp: Campaign, kit: PackedStringArray = PackedStringAr
 
 ## The way out: a map whose extraction is another street exit (SceneGen._exit_zone flags that
 ## spawn `extract` with its `cells`) moves the Encounter's extraction zone there from the deploy
-## zone. An escort keeps the way the crew came: its client is met at the deploy zone and walked
+## zone, when it is within the walking cap of the job's goal (Objective.WALK_CAP) or nearer than the
+## deploy zone. An escort keeps the way the crew came: its client is met at the deploy zone and walked
 ## out from there (Escort reads the zone when it sets up).
 static func apply_exit(e: Encounter, m: TacMap) -> void:
 	if e == null or String(e.objective.get("kind", "")) == "escort":
@@ -48,8 +49,17 @@ static func apply_exit(e: Encounter, m: TacMap) -> void:
 			for v in en.cells:
 				cells[Vector3i(v.x, v.y, m.street)] = true
 			break
-	if not cells.is_empty():
-		e.extract_cells = cells
+	if cells.is_empty():
+		return
+	# Past the walking cap from what the job is about (Objective.WALK_CAP), the way out stays the way
+	# in (which the placers kept within it), unless the other exit is the nearer of the two.
+	var goals := e.obj.goal_cells()
+	if not goals.is_empty():
+		var out := Objective.nearest_walk(e.nav.distance_field(cells.keys(), {}, 4000), goals, m.street)
+		var back := Objective.nearest_walk(e.nav.distance_field(e.extract_cells.keys(), {}, 4000), goals, m.street)
+		if out > Objective.WALK_CAP and out > back:
+			return
+	e.extract_cells = cells
 
 
 ## The gig's focus item (MissionBuilder, SPM p.73) names what the objective is about: its marker
