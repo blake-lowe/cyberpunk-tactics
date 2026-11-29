@@ -231,7 +231,7 @@ static func build(form: Dictionary, camp: Campaign = null) -> Dictionary:
 		gig["security_code"] = code
 	gig["mood"] = String(f.mood) if Atmosphere.has(String(f.mood)) and Atmosphere.has_sky(String(gig.scene)) \
 		else Campaign.gig_mood(int(seed), did, String(gig.scene))   # its weather, as a board gig's
-	gig["pay"] = int(g.pay[str(sec)])
+	gig["pay"] = Campaign.rate(gig)   # by its code, as a board offer's
 	_mission_steps(f, d, gig)
 	# The encounter's dials.
 	var ut := String(f.utility)

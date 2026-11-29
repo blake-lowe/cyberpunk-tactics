@@ -332,6 +332,7 @@ func _play(camp: Campaign) -> Encounter:
 		stats.neutral += 1
 	_check_units(e, "at setup")
 	_check_start(e)
+	_check_walk(e)
 	if gs.enc.twist.is_empty() != not (camp.active_gig.get("twist") is Dictionary):
 		_fail("the offer's twist didn't reach the encounter", "twist-armed")
 	if not e.twist.is_empty():
@@ -722,6 +723,26 @@ func _check_start(e: Encounter) -> void:
 	for u in e.units:
 		if u.team == Encounter.CREW and SceneGen.any_jack_reach(los, [u.pos], aps):
 			_fail("%s starts in jack-in reach of an access point at %s" % [u.c.display_name, u.pos], "ap-start")
+
+
+## The walking cap (Objective.WALK_CAP, owner approved 2026-11-29): from the deploy zone to what the
+## job is about (a defend's crew starts there) and from there to the way out, locks open (the soak
+## clears them: _play). A gang hit has no one place.
+func _check_walk(e: Encounter) -> void:
+	if String(e.m.params.get("setpiece", "")) != "":
+		return   # a set piece's rooms and approach are its recipe's (owner-reviewed): no cap
+	var goals := e.obj.goal_cells()
+	var kind := String(e.objective.get("kind", ""))
+	if goals.is_empty():
+		if kind != "eliminate":
+			_fail("a %s gig with nowhere to walk to" % kind, "walk-goal")
+		return
+	var d1 := Objective.nearest_walk(e.nav.distance_field(SceneGen.deploy_cells(e.m), {}, 4000), goals, e.m.street)
+	var d2 := Objective.nearest_walk(e.nav.distance_field(e.obj.exit_cells(), {}, 4000), goals, e.m.street)
+	if kind != "defend" and d1 > Objective.WALK_CAP:
+		_fail("a %s gig's goal is %d squares in from the deploy zone (cap %d)" % [kind, d1, Objective.WALK_CAP], "walk-cap")
+	if d2 > Objective.WALK_CAP:
+		_fail("a %s gig's way out is %d squares from its goal (cap %d)" % [kind, d2, Objective.WALK_CAP], "walk-cap")
 
 
 ## A tower gig (TowerGen) built as one: its band's map, the floors named by storey, the crew in the

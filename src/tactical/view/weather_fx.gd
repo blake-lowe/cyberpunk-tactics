@@ -75,6 +75,12 @@ func build(p_m: TacMap, p_mood: String, p_day: bool, sky: ShaderMaterial = null)
 			_sky_base[k] = sky_mat.get_shader_parameter(k)
 
 
+## Whether the weather over the play area shows with floor `view_floor` in view: not below the
+## street (a basement view has no sky over it; playtest: rain fell over the laundry room).
+static func shows_at(p_m: TacMap, view_floor: int) -> bool:
+	return view_floor >= p_m.street
+
+
 ## The ground's weather for world.gdshader (wet, rain, ice, flood), from the mood's look.
 static func ground(look: Dictionary) -> Vector4:
 	return Vector4(clampf(float(look.get("wet", 0.0)), 0.0, 1.0), clampf(float(look.get("rain", 0.0)), 0.0, 1.0),

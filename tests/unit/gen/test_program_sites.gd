@@ -135,6 +135,16 @@ func test_bank_tellers_work_behind_glass() -> void:
 		assert_true(counters >= 2, "%s: teller counters (%d)" % [_tag(m), counters])
 
 
+## Is a room of one of `kinds` in the target building within the walking cap of the deploy zone?
+func _anchor_in_reach(e: Encounter, kinds: Array) -> bool:
+	var field: Dictionary = e.nav.distance_field(e.extract_cells.keys(), {}, 4000)
+	for v in field:
+		var l := e.m.label(v.z, v.x, v.y)
+		if l >= 0 and int(e.m.rooms[l].structure) == 0 and String(e.m.rooms[l].kind) in kinds and Objective.in_reach(field, v, e.m.street):
+			return true
+	return false
+
+
 func test_every_objective_finds_its_place() -> void:
 	for site in SITES:
 		var anchors: Dictionary = RulesDB.gen("sites.json")[site].anchors
@@ -153,7 +163,7 @@ func test_every_objective_finds_its_place() -> void:
 					_: cell = e.objective.cell
 				var l := m.label(cell.z, cell.x, cell.y)
 				assert_true(l >= 0 and int(m.rooms[l].structure) == 0, "%s: inside the target building" % tag)
-				if l >= 0:
+				if l >= 0 and _anchor_in_reach(e, (anchors[role] as Dictionary).keys()):   # the walking cap (Objective.WALK_CAP) wins over the recipe
 					assert_true(String(m.rooms[l].kind) in (anchors[role] as Dictionary), "%s: %s in a %s, one of %s" % [tag, role, m.rooms[l].kind, (anchors[role] as Dictionary).keys()])
 			if kind == "data":
 				assert_true(int(e.objective.get("node", -1)) >= 0, "%s: a File worth stealing" % tag)

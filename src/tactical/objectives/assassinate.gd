@@ -160,7 +160,7 @@ func hud_text() -> String:
 			return "FINISH OFF %s\nTRAUMA TEAM IS ON THE WAY" % String(o.name).to_upper()
 		return "REACH EXTRACTION\n%s IS DOWN" % String(o.name).to_upper()
 	var vip: Dictionary = e.units[int(o.target)]
-	var run := "\nTHE TARGET IS RUNNING" if (vip.alerted or e.alarm >= 1) else ""
+	var run := ("\nTHE TARGET IS RUNNING" + escape_text(" · ")) if (vip.alerted or e.alarm >= 1) else ""
 	if tt_inbound and int(e.tt.patient) == vip.id:
 		run = "\nTRAUMA TEAM IS ON THE WAY"
 	var who := item_marker("")   # the focus: who the mark is (a key exec)
@@ -181,6 +181,20 @@ func current_step() -> String:
 	if vip.alerted or e.alarm >= 1:
 		return "STOP THEM BEFORE THEY ESCAPE"
 	return "TRACK THEM DOWN"
+
+
+## The round tab's line once the mark runs (Encounter._vip_runs): "TARGET ESCAPES IN 3 ROUNDS".
+func shape_line() -> String:
+	return escape_text("TARGET ").strip_edges() if o.has("escape_in") and not done() else ""
+
+
+## Once the mark runs (Encounter._vip_runs): "<sep>ESCAPES IN 3" (rounds at their pace), "<sep>ESCAPES
+## NEXT TURN"; "" before.
+func escape_text(sep: String) -> String:
+	if not o.has("escape_in") or bool(o.get("escaped", false)):
+		return ""
+	var n := int(o.escape_in)
+	return sep + ("ESCAPES IN " + count_text(n, "ROUND") if n > 1 else "ESCAPES NEXT TURN")
 
 
 func before_check() -> void:   # every sighting updates the crew's fix on the mark

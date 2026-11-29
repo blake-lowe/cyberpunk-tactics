@@ -616,6 +616,7 @@ func next_turn() -> void:
 		_slid_this_turn = false
 		if cur.team == OPFOR and cur.alerted and turn.survived and c.can_act():
 			call_it_in(cur)
+		_psychosis_note(cur)
 		if not turn.survived:
 			say(("%s fails a Death Save and flatlines." if c.death_saves else "%s flatlines.") % c.display_name)
 			events.append({"type": "death", "unit": cur.id})   # so the view plays the death, not a snap
@@ -658,6 +659,33 @@ func next_turn() -> void:
 				r1.no_deeper = r1.kraken_until >= init.round_num
 			return
 		_check_end()
+
+
+## A cyberpsychosis episode (Combatant.check_episode, HOUSE-RULE) starts or ends with this turn:
+## the log says who lost it and the view calls it out (event "psychosis"); `u.psychotic` marks the
+## episode while it lasts. Their attacks while it lasts read "<name> (cyberpsychosis) → ..."
+## (attacker_name).
+func _psychosis_note(u: Dictionary) -> void:
+	if turn == null or u.is_empty() or not u.c.can_act():
+		return
+	if turn.psychotic and not u.has("psychotic"):
+		u["psychotic"] = true
+		if int(u.team) == CREW:
+			say("%s loses it: a cyberpsychosis episode. They lash out at whoever is nearest, crew included." % u.c.display_name)
+		events.append({"type": "psychosis", "unit": u.id, "on": true})
+	elif not turn.psychotic and u.has("psychotic"):
+		u.erase("psychotic")
+		if int(u.team) == CREW:
+			say("%s comes back to themselves." % u.c.display_name)
+		events.append({"type": "psychosis", "unit": u.id, "on": false})
+
+
+## Who is attacking, for the log: the active unit's name, "(cyberpsychosis)" after it while an
+## episode has them (_psychosis_note).
+func attacker_name() -> String:
+	if cur.is_empty():
+		return ""
+	return cur.c.display_name + (" (cyberpsychosis)" if turn != null and turn.psychotic else "")
 
 
 func end_turn() -> void:
@@ -1373,6 +1401,20 @@ func _crew_out() -> bool:
 	return not up.is_empty() and up.all(func(u): return out.has(u.pos))
 
 
+## The mark is running for an exit (AI._vip), `left` squares of walking from the nearest at a
+## `per_round` squares a round (Move and a Run): objective.escape_in, the rounds until they're out
+## at that pace, counting this one (the round tab and the HUD count it down). The first time, the
+## log warns and the view calls it out (event "target_runs").
+func _vip_runs(u: Dictionary, left: int, per_round: int) -> void:
+	if left < 0:
+		return
+	var n := maxi(1, ceili(float(left) / float(maxi(1, per_round))))
+	if not objective.has("escape_in"):
+		say("%s is running for an exit. Stop them before they get away: about %d round%s." % [u.c.display_name, n, "" if n == 1 else "s"])
+		events.append({"type": "target_runs", "unit": u.id, "rounds": n})
+	objective["escape_in"] = n
+
+
 ## The mark reached an exit (assassination: the AI calls this).
 func _vip_escapes(u: Dictionary) -> void:
 	if obj.has_method("escape"):
@@ -1993,7 +2035,9 @@ func _fit_defences(target_sid: int, sec: int) -> void:
 
 ## The objective's square (the package, the mark, the captive, the machine): indoors in the target
 ## building's most secure zone, as far from the deploy zone as walking gets (upper floors count
-## through the distance field), off guard posts and cover. `min_room`: only in a room (not a
+## through the distance field) within the walking cap (Objective.WALK_CAP; the nearest square when
+## the whole building is past it; not on a set piece, whose authored anchors keep their rooms),
+## off guard posts and cover. `min_room`: only in a room (not a
 ## corridor) with at least that many squares one can stand on (defend: a room to hold), when the
 ## building has one.
 func secure_cell(target_sid: int, origin: Vector2i, role := "", min_room := 0) -> Vector3i:
@@ -2009,6 +2053,9 @@ func secure_cell(target_sid: int, origin: Vector2i, role := "", min_room := 0) -
 			min_room = 0
 	var best := Vector3i(origin.x, origin.y, m.street)
 	var best_d := -1.0
+	var near := best   # past the walking cap everywhere (Objective.WALK_CAP): the nearest square instead
+	var near_d := 1 << 30
+	var authored := String(m.params.get("setpiece", "")) != ""   # a set piece's rooms are its recipe's: no cap
 	var occ := occupied()
 	# A site's own anchors (sites.json `anchors.<role>.<room kind>`: a bonus worth ~20 per security
 	# level): where its mark sits (vip), its captive is held, its package or machine is kept.
@@ -2020,12 +2067,18 @@ func secure_cell(target_sid: int, origin: Vector2i, role := "", min_room := 0) -
 		if l < 0 or m.rooms[l].structure != target_sid or m.rooms[l].get("kind", "") == "roof" or m.rooms[l].get("outdoor", false) or occ.has(cell) \
 				or m.has_cover_at(cell.z, Vector2i(cell.x, cell.y)) or (min_room > 0 and int(size.get(l, 0)) < min_room):
 			continue
+		var walk := Objective.walk_cost(field, cell, m.street)
+		if walk < near_d or (walk == near_d and cell < near):
+			near_d = walk
+			near = cell
+		if walk > Objective.WALK_CAP - Objective.PLACE_MARGIN and not authored:
+			continue
 		var score := float(field[cell]) + 20.0 * int(m.rooms[l].get("zone", 0)) \
 			+ float(anchors.get(String(m.rooms[l].get("kind", "")), 0.0))   # the most secure rooms first
 		if score > best_d:
 			best_d = score
 			best = cell
-	return best
+	return best if best_d >= 0.0 or near_d == 1 << 30 else near
 
 
 # --- Alerts ------------------------------------------------------------------------
@@ -3139,7 +3192,7 @@ func attack(target: Dictionary, weapon: Weapon, mode: Attack.Mode) -> Dictionary
 		say("%s's %s jams." % [cur.c.display_name, weapon.display_name()])
 	# "Vex → Guard 2 · Autofire · 10 rds · 12 vs 15 · MISS" (the roll against the DV, rounds spent)
 	var mname: String = ["Single Shot", "Autofire", "Aimed Shot (head)", "Aimed Shot (leg)", "Aimed Shot (held item)"][mode] if not weapon.is_melee() else "Melee"
-	var who := "%s → %s · %s" % [cur.c.display_name, target.c.display_name, mname]
+	var who := "%s → %s · %s" % [attacker_name(), target.c.display_name, mname]
 	var rds := maxi(0, ammo_before - weapon.ammo)
 	if rds > 1:
 		who += " · %d rds" % rds
@@ -3202,7 +3255,7 @@ func _attack_corpse(target: Dictionary, sh: Dictionary, weapon: Weapon, mode: At
 		"wound_before": target.c.wound_state(), "wound_after": target.c.wound_state(), "mult": 1, "rounds": maxi(1, ammo_before - weapon.ammo),
 		"mode": mode, "weapon": weapon.id(), "dead": target.c.dead, "killed": false, "shielded": r.hit, "shield_left": int(r.get("shield_left", -1))})
 	var ck: Check = r.check
-	say("%s → %s · corpse shield · %d vs %d · %s" % [cur.c.display_name, target.c.display_name, ck.total, ck.dv,
+	say("%s → %s · corpse shield · %d vs %d · %s" % [attacker_name(), target.c.display_name, ck.total, ck.dv,
 		("%d into the body (%d HP left)" % [r.damage, int(r.shield_left)]) if r.hit else "MISS"])
 	_check_end()
 	return r
@@ -3235,7 +3288,7 @@ func _attack_popup_shield(target: Dictionary, weapon: Weapon, mode: Attack.Mode,
 		"wound_before": target.c.wound_state(), "wound_after": target.c.wound_state(), "mult": 1, "rounds": maxi(1, ammo_before - weapon.ammo),
 		"mode": mode, "weapon": weapon.id(), "dead": target.c.dead, "killed": false, "shielded": hit, "shield_left": left, "popup_shield": true})
 	var roll := (" · %d vs %d" % [check.total, check.dv]) if check != null else ""
-	say("%s → %s · popup shield%s · %s" % [cur.c.display_name, target.c.display_name, roll, ("%d into the shield (%d HP left)" % [dmg, left]) if hit else "MISS"])
+	say("%s → %s · popup shield%s · %s" % [attacker_name(), target.c.display_name, roll, ("%d into the shield (%d HP left)" % [dmg, left]) if hit else "MISS"])
 	if hit and left <= 0:
 		say("%s's popup shield breaks." % target.c.display_name)
 	_check_end()
@@ -3439,7 +3492,7 @@ func grapple(target: Dictionary) -> Dictionary:
 	var ck: Check = r.check
 	events.append({"type": "grapple", "kind": "grab", "unit": cur.id, "target": target.id, "success": r.success,
 		"roll": ck.total, "dv": ck.dv, "wound_before": wb, "wound_after": wb})
-	say("%s → %s · Grab · %d vs %d · %s" % [cur.c.display_name, target.c.display_name, ck.total, ck.dv, "GRAPPLED" if r.success else "BROKE FREE"])
+	say("%s → %s · Grab · %d vs %d · %s" % [attacker_name(), target.c.display_name, ck.total, ck.dv, "GRAPPLED" if r.success else "BROKE FREE"])
 	return {"ok": true, "success": r.success}
 
 
@@ -4321,14 +4374,21 @@ func scan_access_points() -> Dictionary:
 	return {"ok": true, "check": check.total, "range_m": reach, "found": found, "fresh": fresh}
 
 
-## Doors (OPEN DOOR / CLOSE DOOR): a door square beside `u` (side by side, not across a corner, on
-## their floor; not one shot out) as {cell, open, locked}, or {}. Several: the first in N, E, S, W.
+## Doors (OPEN DOOR / CLOSE DOOR): a door square beside `u` on their floor (not one shot out) as
+## {cell, open, locked}, or {}. Beside is adjacent as the rules count it (any of the 8 squares,
+## Encounter.adjacent; owner approved 2026-11-29, playtest: no door button from a diagonal), a
+## diagonal one only when the square between on `u`'s side of the wall is open floor (reaching the
+## door past its frame, not through a wall's corner). Several: the first in N, E, S, W, then the
+## diagonals.
 func door_in_reach(u: Dictionary) -> Dictionary:
 	if u.is_empty():
 		return {}
-	for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+	for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]:
 		var v := Vector3i(u.pos.x + d.x, u.pos.y + d.y, u.pos.z)
 		if not m.inb(v.x, v.y) or m.t(v.z, v.x, v.y) != TacMap.T.DOOR or los.wall_hp.get(v, 1) <= 0:
+			continue
+		if d.x != 0 and d.y != 0 and not (m.walkable(v.z, Vector2i(u.pos.x + d.x, u.pos.y)) and m.t(v.z, u.pos.x + d.x, u.pos.y) != TacMap.T.DOOR) \
+				and not (m.walkable(v.z, Vector2i(u.pos.x, u.pos.y + d.y)) and m.t(v.z, u.pos.x, u.pos.y + d.y) != TacMap.T.DOOR):
 			continue
 		return {"cell": v, "open": los.open_doors.has(v), "locked": nav.locked.has(v)}
 	return {}

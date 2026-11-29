@@ -38,8 +38,8 @@ func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 
 
 ## The rendezvous: the way off the map (a street edge or a gate, else any other exit) the crew
-## would walk farthest to reach from the deploy zone, and the open squares around it. [] if
-## there is none to reach.
+## would walk farthest to reach from the deploy zone within the walking cap (Objective.WALK_CAP),
+## and the open squares around it. [] if there is none to reach (the client waits at a pickup point).
 func _rendezvous(origin: Vector2i) -> Array:
 	var from := Vector3i(origin.x, origin.y, e.m.street)
 	var field: Dictionary = e.nav.distance_field([from], {}, 4000)
@@ -50,7 +50,7 @@ func _rendezvous(origin: Vector2i) -> Array:
 			if en.kind == "deploy" or not bool(en.get("exit", true)) or (pass_n == 0 and en.kind == "door"):
 				continue
 			var v := Vector3i(en.pos.x, en.pos.y, int(en.get("floor", 0)))
-			if field.has(v) and int(field[v]) > bd and int(field[v]) >= int(cfg.get("min_walk", 12)):
+			if field.has(v) and int(field[v]) > bd and int(field[v]) >= int(cfg.get("min_walk", 12)) and Objective.in_reach(field, v, e.m.street):
 				bd = int(field[v])
 				best = v
 		if best.x >= 0:
@@ -187,6 +187,13 @@ func zones() -> Array:
 ## the way it came.
 func exit_cells() -> Array:
 	return (o.dest as Array) + e.extract_cells.keys() if o.get("mode", "") == "through" else e.extract_cells.keys()
+
+
+## The walk (Objective.WALK_CAP): through the site, the rendezvous; else the client's pickup point.
+func goal_cells() -> Array:
+	if String(o.get("mode", "")) == "through":
+		return (o.get("dest", []) as Array).duplicate()
+	return super()
 
 
 func ward_goal() -> Array:

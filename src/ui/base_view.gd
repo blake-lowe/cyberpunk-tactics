@@ -171,6 +171,8 @@ func _ready() -> void:
 			if a3.begins_with("--objective="):
 				ob = a3.get_slice("=", 1)
 		open_screen("debrief", 0, DemoState.report(camp, ob) if camp.has_meta("demo") else {"members": camp.debrief})
+	elif is_over():   # a finished campaign loads to its end (the save keeps `over`)
+		open_screen("over")
 	elif open != "":
 		open_screen(open, crew_i)
 
@@ -847,7 +849,7 @@ const ROOM_SCREENS := {
 }
 ## Screen id → the screen's tab.
 const SCREEN_TABS := {"jobs": "jobs", "hire": "hire", "market": "market", "city": "city", "storage": "loadouts", "workshop": "workshop",
-	"ripperdoc": "ripperdoc", "therapy": "therapy", "injuries": "injuries", "training": "", "crew": "", "debrief": "", "dev": ""}
+	"ripperdoc": "ripperdoc", "therapy": "therapy", "injuries": "injuries", "training": "", "crew": "", "debrief": "", "dev": "", "over": ""}
 
 
 static func _make_screen(id: String) -> SafehouseScreen:
@@ -858,6 +860,7 @@ static func _make_screen(id: String) -> SafehouseScreen:
 		"training": return TrainingScreen.new()
 		"crew": return CrewScreen.new()
 		"debrief": return DebriefScreen.new()
+		"over": return GameOverScreen.new()   # the campaign ended (Campaign.check_over)
 		"dev": return DevMenu.new()   # DEV ONLY (developer mode)
 	return null
 
@@ -1000,6 +1003,9 @@ func open_screen(id: String, crew_index := 0, report := {}) -> void:
 		(s as FixerScreen).take_gig.connect(_take_gig)
 		(s as FixerScreen).take_timed.connect(func(i: int): _go(camp.accept(i, true)))
 		(s as FixerScreen).take_custom.connect(_take_custom)
+	if s is GameOverScreen:
+		(s as GameOverScreen).new_game.connect(_new_game)
+		(s as GameOverScreen).to_title.connect(func(): get_tree().change_scene_to_file(TitleScreen.TITLE))
 	_screen = s
 	hover = ""
 	selected = ""
@@ -1015,10 +1021,25 @@ func close_screen() -> void:
 	if _screen:
 		_screen.queue_free()
 		_screen = null
+	if is_over():   # after the debrief of the gig that ended it: the end, not the safehouse
+		open_screen("over")
+		return
 	ui.visible = true
 	svp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_rebuild()
 	_frame_selection()
+
+
+## The campaign has ended (Campaign.check_over; never a dev demo): the safehouse shows its end screen.
+func is_over() -> bool:
+	return camp != null and not camp.has_meta("demo") and not camp.over.is_empty()
+
+
+## NEW GAME from the end screen: a fresh campaign in the same save slot.
+func _new_game() -> void:
+	Campaign.current = Campaign.new_game(int(Time.get_unix_time_from_system()) % 100000)
+	Campaign.current.save()
+	get_tree().change_scene_to_file(TitleScreen.BASE)
 
 
 func _take_gig(i: int) -> void:

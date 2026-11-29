@@ -15,6 +15,10 @@ func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 	o.merge({"structure": target_sid, "node": best})
 	if String(o.kind) == "data" and best >= 0:
 		_file_terminal(a, target_sid, origin)
+		# every access point past the walking cap (Objective.WALK_CAP): the File on a terminal of its own instead
+		if terminal_cell().x < 0 and e.spots and e.spot_force == "" and String(e.m.params.get("setpiece", "")) == "" \
+				and nearest_walk(ObjectiveSpots.walk_field(e, origin), access_cells(), e.m.street) > WALK_CAP:
+			_file_terminal(a, target_sid, origin, true)
 
 
 ## Where the data sits (ObjectiveSpots, a drawn spot): the target File is on a terminal of its own
@@ -24,10 +28,14 @@ func setup(target_sid: int, origin: Vector2i, _sec: int) -> void:
 ## named places (a front desk, a floor's landing: CPR core p.198, the sample gig's NET, p.405
 ## # RULES-UNVERIFIED page); HOUSE-RULE: the port at the File's level. The "net" spot (and every
 ## gig that draws no spots) keeps the plain NET. State: terminal (device id), cell.
-func _file_terminal(a: NetArchitecture, target_sid: int, origin: Vector2i) -> void:
+func _file_terminal(a: NetArchitecture, target_sid: int, origin: Vector2i, on_terminal := false) -> void:
 	var cell := Vector3i(-1, -1, -1)
 	if e.spots and String(e.m.params.get("setpiece", "")) == "":
-		var p := ObjectiveSpots.pick(e, "data", target_sid, origin, "device", null, [], [e.spot_force] if e.spot_force != "" else [])
+		var only: Array = [e.spot_force] if e.spot_force != "" else []
+		if on_terminal:   # `on_terminal`: any spot but the plain NET
+			var site := String(e.m.structures[target_sid].get("site", "")) if target_sid >= 0 and target_sid < e.m.structures.size() else ""
+			only = ObjectiveSpots.weights("data", site).keys().filter(func(k): return String(k) != "net")
+		var p := ObjectiveSpots.pick(e, "data", target_sid, origin, "device", null, [], only)
 		if not p.is_empty():
 			o["spot"] = String(p.spot)
 			if String(p.spot) != "net":
@@ -142,3 +150,23 @@ func marks(_fog: bool) -> Array:
 ## The File's own terminal when the data sits on one (a drawn spot), else none.
 func focus_cell() -> Vector3i:
 	return terminal_cell()
+
+
+## The walk (Objective.WALK_CAP): to the File's own terminal, else to any access point into the
+## target NET (the nearest counts).
+func goal_cells() -> Array:
+	if terminal_cell().x >= 0:
+		return stand_round(e, terminal_cell())
+	return access_cells()
+
+
+## The squares at and beside every access point into the target NET ([] for none).
+func access_cells() -> Array:
+	var out: Array = []
+	if not e.m.architectures.has(int(o.get("structure", -1))):
+		return out
+	var a: NetArchitecture = e.m.architectures[int(o.structure)]
+	for ap in a.access_points:
+		var d: Dictionary = e.m.devices[ap.device]
+		out.append_array(stand_round(e, Vector3i(d.pos.x, d.pos.y, int(d.floor))))
+	return out

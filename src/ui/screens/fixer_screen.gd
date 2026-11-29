@@ -156,9 +156,16 @@ func _gig_card(i: int, ready: bool) -> PanelContainer:
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(mid)
 	mid.add_child(UiKit.body("★ " + String(OBJECTIVE_TEXT.get(Campaign.objective_for(g), "")), 15, Hud.TEXT))
-	if Campaign.hour_label(g) != "":   # when the job is (Campaign.offer_hour); the crew may put it off a day (reschedule)
+	var need := camp.missing_role(g)
+	if need != "":   # a job nobody on the crew can do (objectives.json needs_role): it can still be taken
+		var nl := UiKit.label("NEEDS A %s · NONE ON THE CREW" % need.to_upper(), 14, Hud.RED)
+		nl.name = "NeedsRole"
+		mid.add_child(nl)
+	if camp.when_label(g) != "":   # when the job is (Campaign.offer_hour), from today; the crew may put it off a day (reschedule)
 		var when := UiKit.hbox(10)
-		when.add_child(UiKit.label("WHEN  " + Campaign.hour_label(g), 13, Hud.CYAN))
+		var wl := UiKit.label("WHEN  " + camp.when_label(g), 13, Hud.GOLD if camp.start_in_days(g) > 0 else Hud.CYAN)
+		wl.name = "When"
+		when.add_child(wl)
 		if Campaign.can_reschedule(g):
 			when.add_child(UiKit.button(Campaign.reschedule_label(g), UiKit.NEUTRAL, func(): if camp.reschedule(i): _build.call_deferred(), true, 12, true))
 		mid.add_child(when)
@@ -382,6 +389,8 @@ func _dossier(i: int, col: Control) -> PanelContainer:
 	hr.add_child(UiKit.label("HP %d" % r.max_hp(), 14, Hud.GREEN))
 	hr.add_child(UiKit.label("REP %d" % r.reputation, 14, Hud.GOLD))
 	nm.add_child(hr)
+	if risk_tag(r) != "":   # EMP low enough for episodes on a gig (Combatant.psychosis_tier, HOUSE-RULE odds)
+		nm.add_child(UiKit.label(risk_tag(r), 14, Hud.RED))
 	top.add_child(nm)
 	who.add_child(top)
 	who.add_child(stat_grid(r))
@@ -455,6 +464,12 @@ func _dossier(i: int, col: Control) -> PanelContainer:
 	if is_inside_tree():
 		fit.call_deferred()
 	return panel
+
+
+## The dossier's warning for a recruit at risk of cyberpsychosis episodes (Combatant.psychosis_tier:
+## EMP 2 or lower), in plain words; "" for none.
+static func risk_tag(r: Combatant) -> String:
+	return "CYBERPSYCHOSIS RISK" if r.psychosis_tier() > 0 else ""
 
 
 ## Run `cb` (which returns [toast text, colour], or [] for nothing to say), rebuild, then toast at

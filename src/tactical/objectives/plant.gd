@@ -127,3 +127,9 @@ func crew_goal(u: Dictionary) -> Variant:
 
 func focus_cell() -> Vector3i:
 	return o.cell
+
+
+## The walk (Objective.WALK_CAP): to the device, worked by hand from beside it (the NET is the other
+## way in, not the one every crew has).
+func goal_cells() -> Array:
+	return stand_round(e, o.cell)

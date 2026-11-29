@@ -1,5 +1,5 @@
 {
- "_source": "Hover cards for the action bar's close-quarters actions, and SPOOF, SCAN, DISABLE CAMERA and the door (Hud.action_help), like net_help.json for the NET panel. Short paraphrases of CPR core p.168-169, p.177, p.183-184 and p.180 (Put Out Fire) as distilled in docs/rules/combat.md sections 3, 5 and 7; hand-edited. Each entry: name, cost, text (what it does), key (its roll or numbers), page, book (default CPR core; SPM = Single Player Mode). Ids are Encounter.grapple_options(). An entry with no text gets no hover card (owner verdict 2026-11-10: release, escape and put_out need none); its name, cost and cite stay as the record.",
+ "_source": "Hover cards for the action bar's close-quarters actions, and SPOOF, SCAN, BYPASS, DISABLE CAMERA and the door (Hud.action_help), like net_help.json for the NET panel. Short paraphrases of CPR core p.168-169, p.177, p.183-184 and p.180 (Put Out Fire) as distilled in docs/rules/combat.md sections 3, 5 and 7; hand-edited. Each entry: name, cost, text (what it does), key (its roll or numbers), page, book (default CPR core; SPM = Single Player Mode). Ids are Encounter.grapple_options(). An entry with no text gets no hover card (owner verdict 2026-11-10: release, escape and put_out need none); its name, cost and cite stay as the record.",
  "actions": {
   "grab": {
    "name": "Grab",
@@ -75,6 +75,13 @@
    "text": "Look for NET access points nearby, through walls. The higher the roll, the farther you see. Found ones are marked.",
    "key": "Interface + 1d10: 2 m of reach a point",
    "page": "p.199"
+  },
+  "bypass": {
+   "name": "Bypass lock",
+   "cost": "Action",
+   "text": "Work the lock on the door beside you. Success opens it for good. Failure rolls the detection clock, and a bad miss sets off its buzzer.",
+   "key": "TECH + Electronics/Security Tech vs DV13-17 by the site; a miss by 5 or more is heard",
+   "page": "p.209"
   },
   "tamper": {
    "name": "Disable camera",

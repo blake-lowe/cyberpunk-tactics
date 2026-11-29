@@ -493,6 +493,7 @@ static func _vip(e: Encounter, u: Dictionary) -> void:
 		e._vip_escapes(u)
 		return
 	var budget: int = e.turn.squares_available() + (e.turn.run_squares() if e.turn.action_available else 0)
+	e._vip_runs(u, int(field.get(u.pos, -1)), budget)   # the first time: the log's warning; every turn the counter
 	var opts: Dictionary = e._with_locks(func(): return e.nav.reachable(u.pos, budget, e._blocking(u)))
 	var best: Vector3i = u.pos
 	for cell in opts:
@@ -500,6 +501,8 @@ static func _vip(e: Encounter, u: Dictionary) -> void:
 			best = cell
 	if best != u.pos and e.move_to(best, true) and int(field.get(best, 999)) == 0:
 		e._vip_escapes(u)
+	elif e.objective.has("escape_in"):
+		e._vip_runs(u, int(field.get(u.pos, -1)), budget)
 
 
 ## A unit that broke and runs (Morale): up off the floor or out of a hold first, then Move and a

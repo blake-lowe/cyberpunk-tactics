@@ -26,7 +26,11 @@ func test_names_carry_no_quality_words_but_the_card_does() -> void:
 			var t := String(QualityText.style(k, base).text).to_lower()
 			assert_false(t.contains("poor") or t.contains("excellent"), "%s -> %s" % [base, t])
 			assert_true(t.contains("heavy pistol"), t)
-	assert_eq(QualityText.style("gear/cyberdeck_poor", "Cyberdeck (Poor Quality)").text, "cyberdeck")
+	# owner approved 2026-11-29 (playtest: a lower-case "cyberdeck" in the market): the cased look is a
+	# weapon's; Poor gear keeps its capitals and says its quality in words, still in rust
+	var deck := QualityText.style("gear/cyberdeck_poor", "Cyberdeck (Poor Quality)")
+	assert_eq(deck.text, "Cyberdeck (Poor Quality)")
+	assert_true(deck.colour is Color, "rust all the same")
 	var c := Fixtures.shooter()
 	c.weapons.assign([Weapon.from_id("heavy_pistol", "poor")])
 	var card := Hud.stat_block(c, true)

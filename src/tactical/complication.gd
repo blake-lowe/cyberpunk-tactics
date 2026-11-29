@@ -17,6 +17,9 @@ extends RefCounted
 ## cyberware, cyberware_eb (chrome_up: fitted combat chrome for the eb), tactic ambush / charge /
 ## focus_fire, choose. Not yet: other tactics (human_shield, hold_cover, command), trap, facedown,
 ## reputation, role_ability, EMP grenades (no kit use yet), and the empty fx. A smoke grenade is a kit grenade (Smoke, CPR core p.347).
+## A row with nothing modelled (modelled_row: a trap, an empty entry) is never drawn, even when a
+## roll is forced (owner approved 2026-11-29: no "booby trap" on the round tab that isn't there);
+## what a drawn row can't do yet is kept in e.complication.skipped, never in the player's log.
 
 ## Whether a gig runs into one is a Closed Question put to the Oracle (Oracle; SPM p.12-13): "Is
 ## the opposition ready with something extra?" (yes is the interesting answer). Either yes answer
@@ -31,6 +34,22 @@ const TIER_NAMES := {"mook": "Mook", "lieutenant": "Lieutenant", "mini_boss": "M
 ## Unit keys the per-unit appliers handle (everything else is a whole-encounter key or skipped).
 const UNIT_KEYS := ["kit", "qty", "drug", "when", "skill_base", "skill_base_raise", "stat_set", "stat_bonus", "armor",
 	"no_armor_penalty", "weapon", "ai", "hp_bonus", "cyberware", "cyberware_eb"]
+## The tactics _tactic plays.
+const TACTICS := ["ambush", "charge", "focus_fire"]
+
+
+## Does table row `row` do anything the engine models (any of its `choose` options does)? A row
+## that doesn't is never drawn (start).
+static func modelled_row(row: Dictionary) -> bool:
+	return modelled_fx(row.get("fx", {}) if row.get("fx") is Dictionary else {})
+
+
+static func modelled_fx(fx: Dictionary) -> bool:
+	if fx.has("choose"):
+		return (fx.choose as Array).any(func(o): return o is Dictionary and modelled_fx(o))
+	if fx.has("add_units") or (fx.has("tactic") and String(fx.tactic) in TACTICS):
+		return true
+	return UNIT_KEYS.any(func(k): return fx.has(k))
 
 
 static func table(tier: String) -> Array:
@@ -77,20 +96,25 @@ static func start(e: Encounter, force: Dictionary = {}) -> Dictionary:
 		if not bool(answer.yes):
 			return {}
 	var r := int(force.get("roll", 0))
-	if r < 1 or r > 10:
+	var forced := r >= 1 and r <= 10
+	if not forced:
 		r = e.dice.d(10)
 	var entry: Dictionary = rows[clampi(r, 1, rows.size()) - 1]
 	for row in rows:
 		if int(row.get("roll", 0)) == r:
 			entry = row
+	if not modelled_row(entry):   # nothing of it is played: another row the engine does play, or none when forced
+		var live := rows.filter(func(row): return modelled_row(row))
+		if forced or live.is_empty():
+			return {}
+		entry = live[e.dice.d(live.size()) - 1]
+		r = int(entry.get("roll", r))
 	var out := {"tier": tier, "roll": r, "text": String(entry.get("text", "")), "hud": String(entry.get("hud", entry.get("text", ""))), "applied": [], "skipped": []}
 	if not answer.is_empty():
 		out["oracle"] = String(answer.outcome)   # yes or yes_complication (a later twist step may make the second worse)
 	e.complication = out
 	e.say("Complication: %s. %s" % [out.hud, out.text])   # the alert, then the rules detail for the log
-	apply(e, tier, entry.get("fx", {}), out)
-	if not (out.skipped as Array).is_empty():
-		e.say("Not modelled yet, skipped: %s." % ", ".join(out.skipped))
+	apply(e, tier, entry.get("fx", {}), out)   # what of it isn't played stays in out.skipped (tests, dev), not the log
 	return out
 
 

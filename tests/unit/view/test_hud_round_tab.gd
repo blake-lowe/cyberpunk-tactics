@@ -70,7 +70,7 @@ func test_data_theft_steps() -> void:
 	assert_false(e.obj.hud_text().contains("ELIMINATE"), "no clear-the-site alternative while there's a File to pull (playtest v0.10.1)")
 	e.objective.done = true
 	e._check_end()
-	assert_eq(e.obj.step(), "REACH EXTRACTION", "the File pulled: the way out")
+	assert_eq(e.obj.step(), "GIG COMPLETE" if e.state == "won" else "REACH EXTRACTION", "the File pulled: the way out (or out already)")
 	assert_eq(e.obj.order(), "STEAL THE DATA", "under the same order")
 
 

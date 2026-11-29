@@ -85,6 +85,11 @@ func _humanity_line(c: Combatant) -> String:
 ## the last gig's health marks (a Humanity loss), not IP or Reputation.
 func _health_marks(m: Combatant) -> Array:
 	var out: Array = camp.marks_for(m).filter(func(x): return not (x.begins_with("+") or x.begins_with("REPUTATION")))
+	# a Critical Injury the last gig left that has since been treated is no mark any more (playtest:
+	# the Therapy tab still read SPINAL INJURY after its Treatment)
+	var had: Array = (camp.debrief_for(m).get("injuries", []) as Array).map(func(i): return String(i).to_lower())
+	var has: Array = m.injuries.map(func(i): return String(i.get("name", "")).to_lower())
+	out = out.filter(func(x): return not (String(x).to_lower() in had and not String(x).to_lower() in has))
 	for inj in m.injuries:
 		var nm := String(inj.get("name", "injury"))
 		if not nm in out:
@@ -769,6 +774,11 @@ static func _hum_colour(c: Combatant) -> Color:
 
 # --- Therapy ----------------------------------------------------------------------------------
 
+## A therapy button's odds (Campaign.therapy_chance): " · 30%", or "" with nobody to give it.
+static func odds_text(chance: float) -> String:
+	return "" if chance < 0.0 else " · %d%%" % roundi(chance * 100.0)
+
+
 func _therapy(body: VBoxContainer) -> void:
 	var cols := UiKit.hbox(12)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -796,7 +806,7 @@ func _therapy(body: VBoxContainer) -> void:
 		v.add_child(row)
 		row.add_child(UiKit.fit(UiKit.label("Addicted to " + String(RulesDB.gear("drugs", dg).get("name", dg)), 16, Hud.RED)))
 		var cost := int(afx.get("materials_cost", 500))
-		var b := UiKit.button("ADDICTION THERAPY · %s eb · 1 WEEK" % UiKit.money(cost), UiKit.NEUTRAL, Callable(), doc != null and camp.eb >= cost)
+		var b := UiKit.button("ADDICTION THERAPY · %s eb · 1 WEEK%s" % [UiKit.money(cost), odds_text(camp.therapy_chance(c, "addiction_therapy"))], UiKit.NEUTRAL, Callable(), doc != null and camp.eb >= cost)
 		b.pressed.connect(func():
 			var r := {}
 			act(b, func(): r.merge(camp.treat_addiction(c, dg)), "")
@@ -818,8 +828,8 @@ func _therapy(body: VBoxContainer) -> void:
 		v.add_child(row)
 		row.add_child(UiKit.fit(UiKit.body("%s: regain %s Humanity, DV%d." % [String(RulesDB.gear("therapy", String(Campaign.HUMANITY_THERAPY[k])).get("name", k)), String(fx.get("regain_humanity", "")), int(fx.get("dv", 15))], 15, Hud.TEXT, false)))
 		var cost := Campaign.humanity_therapy_cost(k)
-		var b := UiKit.button("%s · %s eb · 1 WEEK" % [k, UiKit.money(cost)], UiKit.NEUTRAL, Callable(), doc != null and camp.eb >= cost)
-		b.custom_minimum_size.x = 230
+		var b := UiKit.button("%s · %s eb · 1 WEEK%s" % [k, UiKit.money(cost), odds_text(camp.therapy_chance(c, String(Campaign.HUMANITY_THERAPY[k])))], UiKit.NEUTRAL, Callable(), doc != null and camp.eb >= cost)
+		b.custom_minimum_size.x = 290
 		b.pressed.connect(func():
 			var r := {}
 			act(b, func(): r.merge(camp.humanity_therapy(c, k)), "")

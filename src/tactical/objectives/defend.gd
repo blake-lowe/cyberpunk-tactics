@@ -53,6 +53,7 @@ func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
 		if int(u.team) == Encounter.CREW and k < spots.size():
 			u.pos = spots[k]
 			k += 1
+	_way_out(zone)
 	var start := int(cfg.get("first_wave", 2))
 	var end := start + int((cfg.hold_rounds as Dictionary).get(str(clampi(sec, 1, 3)), 6)) - 1
 	var waves: Array = []
@@ -63,6 +64,33 @@ func setup(target_sid: int, origin: Vector2i, sec: int) -> void:
 	var room := String(e.m.rooms[l].get("kind", "")) if l >= 0 else ""
 	o.merge({"cell": cell, "asset": kind, "asset_name": assets[kind], "zone": zone, "room": room, "sec": sec, "start": start, "end": end,
 		"waves": waves, "wave_n": 0, "entries": _entries(zone), "held": 0, "round": 0})
+
+
+## The crew starts in the room, so the walk the cap counts (Objective.WALK_CAP) is the one out once
+## it has held: with the deploy zone past it (a campus's tower far across the grounds), the way out
+## is the map's exit nearest the room instead (its squares round it at street level).
+func _way_out(zone: Array) -> void:
+	if zone.is_empty():
+		return
+	var field: Dictionary = e.nav.distance_field(zone, {}, 4000)
+	if nearest_walk(field, e.extract_cells.keys(), int(zone[0].z)) <= WALK_CAP:
+		return
+	var best := Vector3i(-1, -1, -1)
+	var bd := 1 << 20
+	for en in e.m.entrances:
+		var v := Vector3i(en.pos.x, en.pos.y, int(en.get("floor", 0)))
+		if en.kind == "deploy" or not bool(en.get("exit", true)) or v.z != e.m.street or not field.has(v):
+			continue
+		if int(field[v]) < bd or (int(field[v]) == bd and v < best):
+			bd = int(field[v])
+			best = v
+	if best.x < 0 or bd >= nearest_walk(field, e.extract_cells.keys(), int(zone[0].z)):
+		return
+	var cells := {}
+	for v in stand_round(e, best):
+		if not e.m.has_cover_at(v.z, Vector2i(v.x, v.y)):
+			cells[v] = true
+	e.extract_cells = cells
 
 
 ## The standable square of room `l` (on `at`'s floor) nearest the room's middle, else `at`.
@@ -175,16 +203,17 @@ func tick() -> void:
 		_wave()
 
 
-## Wave k (from 0): wave_base + k * wave_grow Mooks, one more per crew member past two; from the
-## second wave on, the security level's officers lead it (escalation).
+## Wave k (from 0): wave_mooks(k, crew); from the second wave on, the security level's officers
+## lead it (escalation), at most one fewer of them than the crew has people (one at least).
 func _wave() -> void:
 	var k := int(o.wave_n)
 	var crew_n := e.units.filter(func(u): return int(u.team) == Encounter.CREW and not e.is_hostage(u) and not u.c.dead).size()
 	var roster: Array[String] = []
 	if k >= 1:
-		for t in ((cfg.get("officers", {}) as Dictionary).get(str(clampi(int(o.sec), 1, 3)), []) as Array):
+		var officers: Array = (cfg.get("officers", {}) as Dictionary).get(str(clampi(int(o.sec), 1, 3)), [])
+		for t in officers.slice(0, maxi(1, crew_n - 1)):
 			roster.append(String(t))
-	for i in int(cfg.get("wave_base", 2)) + k * int(cfg.get("wave_grow", 1)) + maxi(0, crew_n - 2):
+	for i in wave_mooks(cfg, k, crew_n):
 		roster.append("mook")
 	var entries: Array = o.entries
 	var at: Vector3i = entries[k % entries.size()] if not entries.is_empty() else Vector3i(-1, -1, -1)
@@ -192,6 +221,16 @@ func _wave() -> void:
 	o["last_wave"] = e.init.round_num
 	e.alarm = 2   # no stealth here: they've come to fight
 	e._spawn_wave(roster, "WAVE %d" % (k + 1), Encounter.OPFOR, e.opfor_faction, "", false, [] as Array[String], at)
+
+
+## Mooks in wave k (from 0) against a crew of `crew_n`. HOUSE-RULE (owner approved 2026-11-29,
+## playtest: a two-person starting crew wiped by waves of four on its first gig): the wave is sized
+## for a crew of `wave_crew` (4: wave_base + k * wave_grow, plus one per crew member past two, as it
+## was) and scaled to the crew there, rounded, one at least: a crew of 4 meets 4, 5, 6; of 2, 2, 3, 3.
+static func wave_mooks(p_cfg: Dictionary, k: int, crew_n: int) -> int:
+	var full := int(p_cfg.get("wave_crew", 4))
+	var at_full := int(p_cfg.get("wave_base", 2)) + k * int(p_cfg.get("wave_grow", 1)) + maxi(0, full - 2)
+	return maxi(1, roundi(float(at_full) * float(maxi(1, crew_n)) / float(maxi(1, full))))
 
 
 func check_end() -> String:
@@ -256,6 +295,11 @@ func marks(_fog: bool) -> Array:
 
 func zones() -> Array:
 	return [{"cells": o.zone, "tone": "red" if theirs() else "gold"}]
+
+
+## The walk (Objective.WALK_CAP): the room held, which the crew leaves from once it has held.
+func goal_cells() -> Array:
+	return (o.get("zone", []) as Array).duplicate()
 
 
 func manned() -> bool:

@@ -152,6 +152,29 @@ func freed() -> void:
 		move_actions = maxi(move_actions, 1)
 
 
+## The move hover's warning when `more` squares on top of this turn's would set off a strain
+## injury at the turn's end (end: more than 4 m/yds on foot, p221-222): "Moving over 4 m this turn
+## re-opens Foreign Object: 5 HP", or "" (playtest: a run at 2 HP flatlined with no warning).
+func strain_warning(more: int) -> String:
+	if (squares_moved + maxi(0, more)) * SQUARE_M <= STRAIN_DISTANCE_M:
+		return ""
+	var bleed: Array[String] = []
+	var stagger: Array[String] = []
+	for inj in c.injuries:
+		var fx: Dictionary = inj.get("fx", {})
+		if fx.get("move_bleed", false):
+			bleed.append(String(inj.get("name", "an injury")))
+		if fx.get("move_stagger", false):
+			stagger.append(String(inj.get("name", "an injury")))
+	var out: Array[String] = []
+	if not bleed.is_empty():
+		out.append("Moving over %d m this turn re-opens %s: %d HP" % [int(STRAIN_DISTANCE_M), " and ".join(bleed),
+			bleed.size() * int(RulesDB.load_json("critical_injuries.json")["bonus_damage"])])
+	if not stagger.is_empty():
+		out.append("Moving over %d m this turn: %s costs next turn's move" % [int(STRAIN_DISTANCE_M), " and ".join(stagger)])
+	return "\n".join(out)
+
+
 ## End of turn: strain injuries trigger after moving more than 4 m/yds on foot (p221-222).
 ## Returns HP damage taken from Broken Ribs / Foreign Object.
 func end() -> int:

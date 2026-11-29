@@ -709,7 +709,8 @@ static func _ensure_public_access(m: TacMap) -> void:
 ## - "near": a short walk from the target's street door (DEPLOY_NEAR squares over open ground,
 ##   e.g. across the street), so the crew isn't hunting for the way in (playtest round 4);
 ## - "far" (the default; open ground and stealth approaches): the street spawn farthest from the
-##   door becomes the insertion zone.
+##   door becomes the insertion zone, of those within FAR_DEPLOY_WALK squares' walk of it (with
+##   none, open ground DEPLOY_FAR_NEAR from the door; failing that the nearest spawn by walking).
 ## The other spawns stay reinforcement entry points. The zone is the 6 nearest open street-level
 ## squares. "near" falls back to "far" when no open ground fits (a door into a walled yard). Either
 ## way no square of the zone is within jack-in reach of an access point (AP_CLEAR_M): a near zone
@@ -732,12 +733,16 @@ static func _deploy_zone(c: Dictionary) -> void:
 	for e in m.entrances:
 		if e.main:
 			door = e.pos
+	var capped := String(c.p.get("setpiece", "")) == ""   # a set piece's approach is its recipe's (owner-reviewed)
+	var walk := street_walk(m, door) if capped else {}
 	var best := -1
 	var best_d := -(1 << 40)
 	for i in m.entrances.size():
 		var e: Dictionary = m.entrances[i]
 		if e.kind == "spawn" and m.walkable(m.street, e.pos):
 			var dd := absi(e.pos.x - door.x) + absi(e.pos.y - door.y)
+			if capped and not walk.is_empty() and int(walk.get(e.pos, 1 << 20)) > FAR_DEPLOY_WALK:
+				dd = -(1 << 20) - int(walk.get(e.pos, 1 << 20))   # past the walk: only the nearest of them, if no spawn is within it
 			var cells := (_deploy_cells(m, e.pos) as Array).map(func(v): return Vector3i(v.x, v.y, m.street))
 			if any_jack_reach(los, cells, aps):
 				dd -= 1 << 30   # a last resort only
@@ -746,9 +751,83 @@ static func _deploy_zone(c: Dictionary) -> void:
 				best = i
 	if best < 0:
 		return
+	if best_d < -(1 << 19) and best_d > -(1 << 29):   # every spawn past the walk (a campus's far gate, a tunnel's far end)
+		if _deploy_near(m, los, aps, {}, "front", DEPLOY_FAR_NEAR):
+			m.entrances[-1]["near"] = false   # still a far start: a walk in, not across the street
+			return   # open ground a longer walk from the door instead
+		if _deploy_walked(m, los, aps, walk):
+			return   # else any public ground that far (the undercity's tunnels)
 	var origin: Vector2i = m.entrances[best].pos
 	m.entrances[best].kind = "deploy"
 	m.entrances[best]["cells"] = _deploy_cells(m, origin)
+
+
+## A far start's last resort before a spawn past FAR_DEPLOY_WALK: public street-level ground (not
+## open sky only: a tunnel, a concourse) DEPLOY_FAR_NEAR's band of squares' walk (`walk`,
+## street_walk) from the target's door, with room for the crew and out of jack-in reach of every
+## access point. False if there's none.
+static func _deploy_walked(m: TacMap, los: Los, aps: Array, walk: Dictionary) -> bool:
+	var tsid := -1
+	for st in m.structures:
+		if st.target:
+			tsid = int(st.id)
+	var ground := func(v: Vector2i) -> bool:
+		if not m.inb(v.x, v.y) or not m.walkable(m.street, v) or m.has_cover_at(m.street, v) or m.is_connector_end(m.street, v):
+			return false
+		if m.t(m.street, v.x, v.y) in [TacMap.T.DOOR, TacMap.T.STAIRS, TacMap.T.ELEVATOR]:
+			return false
+		var l := m.label(m.street, v.x, v.y)
+		return l < 0 or (int(m.rooms[l].zone) <= TacMap.Zone.PUBLIC and int(m.rooms[l].structure) != tsid)
+	var best := Vector2i(-1, -1)
+	var best_cells: Array = []
+	var best_score := INF
+	var keys := walk.keys()
+	keys.sort()
+	for v in keys:
+		var d := int(walk[v])
+		if d < int(DEPLOY_FAR_NEAR[0]) or d > FAR_DEPLOY_WALK or not ground.call(v):
+			continue
+		var sc := absf(d - float(DEPLOY_FAR_NEAR[1]))
+		if sc >= best_score:
+			continue
+		var cells: Array = [v]
+		var q: Array = [v]
+		while not q.is_empty() and cells.size() < DEPLOY_SIZE:
+			var c: Vector2i = q.pop_front()
+			for dd in MapGen.DIRS:
+				var n: Vector2i = c + dd
+				if not cells.has(n) and ground.call(n) and cells.size() < DEPLOY_SIZE:
+					cells.append(n)
+					q.append(n)
+		if cells.size() < DEPLOY_SIZE or any_jack_reach(los, cells.map(func(c): return Vector3i(c.x, c.y, m.street)), aps):
+			continue
+		best_score = sc
+		best = v
+		best_cells = cells
+	if best.x < 0:
+		return false
+	m.entrances.append({"floor": m.street, "pos": best, "main": false, "kind": "deploy", "near": false, "entry": "front", "cells": best_cells})
+	return true
+
+
+## Squares' walk (4-way steps over walkable street-level ground: no shortcut a diagonal would take,
+## so never under Nav's count) from street square `from` (a door: it starts on the door) to every
+## square reached: Vector2i → steps. Cover blocks; doors and gates pass.
+static func street_walk(m: TacMap, from: Vector2i) -> Dictionary:
+	var s := m.street
+	var dist := {from: 0}
+	var q: Array[Vector2i] = [from]
+	var i := 0
+	while i < q.size():
+		var v: Vector2i = q[i]
+		i += 1
+		for d in MapGen.DIRS:
+			var n: Vector2i = v + d
+			if dist.has(n) or not m.inb(n.x, n.y) or not m.walkable(s, n) or m.has_cover_at(s, n):
+				continue
+			dist[n] = int(dist[v]) + 1
+			q.append(n)
+	return dist
 
 
 ## The way in of a near start: the plot's roll (PlotGen: params.entry) or one from params.entries
@@ -813,6 +892,13 @@ static func _deploy_fire_escape(m: TacMap, los: Los, aps: Array) -> bool:
 ## Walking distance in squares (2 m) from the step outside the target's main door to a "near"
 ## deploy zone's first square: [min, goal, max]. 7 squares is 14 m: across a street or a forecourt.
 const DEPLOY_NEAR := [4, 7, 12]
+## HOUSE-RULE (owner approved 2026-11-29, playtest: 89- and 111-square walks to the job): a far
+## start is at most this many squares' walk (street_walk) from the target's main door, so the job
+## inside stays within the walking cap (Objective.WALK_CAP, 35) of the deploy zone.
+const FAR_DEPLOY_WALK := 24
+## A far start with no spawn within FAR_DEPLOY_WALK: open ground this far from the door ([min, goal,
+## max] squares, as DEPLOY_NEAR), else the nearest spawn.
+const DEPLOY_FAR_NEAR := [10, 16, 22]
 const DEPLOY_SIZE := 6
 ## A near start that only finds squares in jack-in reach of an access point within DEPLOY_NEAR's max
 ## (an open forecourt with a jack-in camera by the door, as at Totentanz) looks out to this walk

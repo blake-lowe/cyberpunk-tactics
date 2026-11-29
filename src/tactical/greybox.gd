@@ -612,6 +612,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _promo:
 		_hide_overlays()
+	if weather_fx and is_instance_valid(weather_fx) and m:   # no rain falling over a basement view (playtest)
+		weather_fx.visible = WeatherFx.shows_at(m, view_floor)
 	_street_cues()
 	if _life_demo and enc and Time.get_ticks_msec() - _life_ms > 2000:   # review GIFs: the street walks on its own
 		_life_ms = Time.get_ticks_msec()
@@ -3528,7 +3530,7 @@ func _stair_actions() -> Dictionary:
 	var out := {}
 	for d in [1, -1]:
 		if FloorNav.step(m, enc.cur.pos, d) != FloorNav.NONE:
-			out[d] = FloorNav.go(m, enc.cur.pos, d, mv, rn)
+			out[d] = FloorNav.go(m, enc.cur.pos, d, mv, rn, enc.occupied(enc.cur))
 	return out
 
 
@@ -5760,6 +5762,11 @@ func _finish_gig() -> void:
 
 
 var _end_panel: Control = null
+var _end_shown_ms := -1   ## when the end panel went up: its keys wait out END_KEY_LOCK_MS (end_key_ready)
+## The end panel's keys are dead this long after it goes up: its fade-in, then a beat to read the
+## banner (playtest: Space spammed through the enemy phase went straight past the banner into the
+## debrief).
+const END_KEY_LOCK_MS := int((EndJuice.PANEL_DELAY + EndJuice.PANEL_FADE) * 1000.0) + 600
 var _end_fx := EndJuice.new()   ## the end-of-gig beat, once
 
 
@@ -5788,6 +5795,7 @@ func _show_end_panel(_b: Dictionary, campaign_gig: bool) -> void:
 		return
 	var row := UiKit.hbox(12)
 	_end_panel = row
+	_end_shown_ms = Time.get_ticks_msec()
 	_end_opts = end_choices(campaign_gig)
 	for ch in _end_opts:
 		var act := String(ch[0])
@@ -5878,6 +5886,11 @@ func loadout_open() -> bool:
 	return _loadout != null and is_instance_valid(_loadout) and not _loadout.is_queued_for_deletion()
 
 
+## Do the end panel's keys work yet, the panel up since `shown_ms` and the clock at `now_ms`?
+static func end_key_ready(shown_ms: int, now_ms: int) -> bool:
+	return shown_ms >= 0 and now_ms - shown_ms >= END_KEY_LOCK_MS
+
+
 func _end_choose(act: String) -> void:
 	match act:
 		"safehouse": get_tree().change_scene_to_file("res://scenes/base.tscn")
@@ -5886,9 +5899,13 @@ func _end_choose(act: String) -> void:
 
 
 ## The end panel's keys while it's up: Enter / Space the first choice, Esc the last. True if used.
+## Until it is up and END_KEY_LOCK_MS has passed (end_key_ready), the gig being over, Enter and
+## Space do nothing at all: neither END TURN nor the panel's first choice.
 func _end_key(code: Key) -> bool:
 	if _end_panel == null or not is_instance_valid(_end_panel):
-		return false
+		return enc != null and enc.state != "playing" and code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+	if not end_key_ready(_end_shown_ms, Time.get_ticks_msec()):
+		return code in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]   # swallowed: the banner stays to be read
 	var ch := _end_opts
 	match code:
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
@@ -5995,6 +6012,8 @@ func _event_handlers() -> Dictionary:
 			"target_down": _ev_target_down,
 			"job_done": _ev_job_done,
 			"escape": _ev_escape,
+			"target_runs": _ev_target_runs,
+			"psychosis": _ev_psychosis,
 			"peace_broken": _ev_peace_broken,
 			"grapple": _anim_grapple,
 			"get_up": _anim_get_up,
@@ -6688,6 +6707,35 @@ func _ev_escape(e: Dictionary) -> void:
 		_float(u, "TARGET ESCAPED", Hud.RED)
 	(unit_nodes[u.id] as Node3D).visible = false
 	hud.toast("%s GOT AWAY" % String(enc.objective.get("name", "THE TARGET")).to_upper())
+
+
+## The mark starts running for an exit (Encounter._vip_runs): a callout over them where the crew
+## sees them, and a banner with the count either way (the round tab keeps counting it down).
+func _ev_target_runs(e: Dictionary) -> void:
+	var u: Dictionary = enc.units[e.unit]
+	if _seen(u.pos):
+		_focus_unit = u.id
+		_float(u, "RUNNING", FLEE_COL, CalloutQueue.WOUND_LIFE_MS)
+	var n := int(e.get("rounds", 0))
+	hud.turn_banner("THE TARGET IS RUNNING · ESCAPES IN %d ROUNDS" % n if n > 1 else "THE TARGET IS RUNNING · ESCAPES NEXT TURN", FLEE_COL)
+	_ui_snd("sfx_beep", -4.0)
+	_hud_refresh()
+
+
+## A crew member's cyberpsychosis episode starts (Encounter._psychosis_note): the camera on them, a
+## red callout over them and a banner naming them; when it ends, a quieter word.
+func _ev_psychosis(e: Dictionary) -> void:
+	var u: Dictionary = enc.units[e.unit]
+	if int(u.team) != Encounter.CREW:
+		return
+	if bool(e.get("on", false)):
+		_focus_unit = u.id
+		_float(u, "CYBERPSYCHOSIS", Hud.RED, CalloutQueue.WOUND_LIFE_MS)
+		hud.turn_banner("%s HAS LOST IT · CYBERPSYCHOSIS" % u.c.display_name.to_upper(), Hud.RED)
+		_ui_snd("sfx_beep", -2.0)
+		await get_tree().create_timer(0.8).timeout
+	elif _seen(u.pos):
+		_float(u, "BACK IN CONTROL", Hud.GOLD)
 
 
 func _event_visible(e: Dictionary) -> bool:
@@ -7969,11 +8017,15 @@ func _update_hover() -> void:
 			var hz := Hazards.path_warning(m, p, enc.cur.c)
 			if hz != "":
 				warn += "\n[color=#ff8a24]%s[/color]" % hz
+			var sw := enc.turn.strain_warning(p.size()) if enc.turn != null else ""   # Foreign Object, Broken Ribs (p221-222)
+			if sw != "":
+				warn += "\n[color=#ff3b4f]%s[/color]" % sw
 			if m.hazard(hover) != "" or enc.blacked_out(hover):
 				warn += "\n" + _hazard_line(hover)
 			hud.tip("[code]%d / %d[/code] squares%s" % [enc._with_locks(func(): return enc.nav.cost_of(enc.cur.pos, p)), enc.turn.squares_available(), warn], mouse, "// MOVE", Hud.CYAN)
 		elif dash_opts.has(hover):
-			hud.tip("Uses your [b]Action[/b]", mouse, "// RUN", Color("ffb000"))
+			var rw := enc.turn.strain_warning(maxi(0, enc.move_preview(hover).size() - 1)) if enc.turn != null else ""
+			hud.tip("Uses your [b]Action[/b]" + ("\n[color=#ff3b4f]%s[/color]" % rw if rw != "" else ""), mouse, "// RUN", Color("ffb000"))
 		elif t.is_empty() and m.inb(hover.x, hover.y) and hover.z >= 0 and hover.z < m.floors and (m.hazard(hover) != "" or enc.blacked_out(hover)):
 			hud.tip(_hazard_line(hover), mouse, "// " + (Hazards.short(m.hazard(hover)) if m.hazard(hover) != "" else "DARK"), Color("ff8a24"))
 		elif _hover_bld >= 0 and _hover_bld != _focused() and t.is_empty() and not _aim_armed():   # H3: say what a left-click does here
