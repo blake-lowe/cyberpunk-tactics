@@ -26,6 +26,28 @@ func test_the_end_headline_and_the_debrief_agree() -> void:
 	assert_eq(String(GREYBOX.end_banner("fled").head), "GIG ABANDONED")
 
 
+## Playtest: planting a bug (Plant) played the sabotage charge's beat: a bomb, CHARGE SET and a
+## fuse toast. Only a charge (no progress on the event) is a bomb.
+func test_a_planted_bug_is_no_charge() -> void:
+	var plant := _obj_of("plant")
+	var bug: Dictionary = GREYBOX.plant_beat({"type": "plant", "unit": 0, "cell": Vector3i.ZERO, "progress": 1}, plant)
+	assert_false(bool(bug.charge), "no bomb on the device")
+	assert_eq(String(bug.toast), "", "no fuse toast")
+	assert_false(String(bug.callout).contains("CHARGE"), String(bug.callout))
+	var done: Dictionary = GREYBOX.plant_beat({"type": "plant", "unit": 0, "cell": Vector3i.ZERO, "progress": 2}, plant)
+	assert_eq(String(done.callout), "PLANTED")
+	var charge: Dictionary = GREYBOX.plant_beat({"type": "plant", "unit": 0, "cell": Vector3i.ZERO}, _obj_of("sabotage"))
+	assert_true(bool(charge.charge))
+	assert_true(String(charge.toast).contains("GET CLEAR"))
+
+
+func _obj_of(kind: String) -> Objective:
+	var m := SceneGen.generate(5, "lone_building", {"security": 1})
+	var dice := Dice.new(2)
+	var e := Encounter.setup(m, dice, [Recruit.generate(dice, "solo", "edgerunner")] as Array[Combatant], kind)
+	return e.obj
+
+
 func test_resolve_reports_how_the_map_ended() -> void:
 	var c := DemoState.make()
 	assert_false(c.accept(0).is_empty(), "the demo crew takes the first offer")

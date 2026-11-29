@@ -6491,12 +6491,27 @@ func _ev_plant(e: Dictionary) -> void:
 	_focus_unit = u.id
 	pn.perform("medtech", 1.0)
 	await get_tree().create_timer(0.8).timeout
+	var beat := plant_beat(e, enc.obj)
 	var pc: Vector3i = e.cell
-	_make_charge(Vector3(pc.x + 0.5, _gy(pc), pc.y + 0.5))
+	if beat.charge:
+		_make_charge(Vector3(pc.x + 0.5, _gy(pc), pc.y + 0.5))
 	_snd("sfx_beep", _body_pos(u), 0.0)
-	_float(u, "CHARGE SET", Hud.RED)
-	hud.toast("%d ROUNDS · GET CLEAR" % int(enc.obj.cfg.get("fuse_rounds", 3)))
+	_float(u, String(beat.callout), Hud.RED if beat.charge else Hud.CYAN)
+	if String(beat.toast) != "":
+		hud.toast(String(beat.toast))
 	await get_tree().create_timer(0.4).timeout
+
+
+## What a "plant" event shows: {charge, callout, toast}. A sabotage charge (Sabotage) is a bomb with a
+## fuse: the charge on the floor, CHARGE SET and the fuse's toast. A plant gig's bug or false data
+## going in by hand (Plant: the event carries its progress) is no bomb: just how far along it is
+## (playtest: a bug's first Action read "CHARGE SET · 3 ROUNDS · GET CLEAR").
+static func plant_beat(e: Dictionary, obj: Objective) -> Dictionary:
+	if e.has("progress"):
+		var need: int = obj.call("plant_actions") if obj != null and obj.has_method("plant_actions") else int(e.progress)
+		return {"charge": false, "callout": "PLANTED" if int(e.progress) >= need else "PLANTING %d/%d" % [int(e.progress), need], "toast": ""}
+	var fuse := int(obj.cfg.get("fuse_rounds", 3)) if obj != null else 3
+	return {"charge": true, "callout": "CHARGE SET", "toast": "%d ROUNDS · GET CLEAR" % fuse}
 
 
 func _ev_panic(e: Dictionary) -> void:
