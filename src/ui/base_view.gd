@@ -29,7 +29,8 @@ extends Control
 ## --pick=<storage key>, --filter=<chip> (StorageScreen.setup) and --stash=<key,key> (more in storage), and the city map --district=<id> or
 ## --pin=<board index> (CityTab.setup); the Armory --loadout=1 (the FULL LOADOUT screen open) and --strip=1
 ## (the selected member without chrome); the ripperdoc --loc=<body location> --pick=remove:<id>|install:<id>
-## --confirm=1 (MedBayScreen.setup). --yaw=<degrees> turns the view; --screen=dev opens the dev menu
+## --confirm=1 (MedBayScreen.setup); HIRE --pitch=<n> (the message open), --met=1 (after MEET THEM) and
+## --pitches=0 (the empty inbox) (DemoState.hire_inbox). --yaw=<degrees> turns the view; --screen=dev opens the dev menu
 ## (developer mode only: DevMenu, also the DEV button and the ` key).
 
 const GB := preload("res://src/tactical/greybox.gd")

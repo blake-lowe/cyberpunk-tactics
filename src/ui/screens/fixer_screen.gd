@@ -1,6 +1,7 @@
 class_name FixerScreen
 extends SafehouseScreen
-## The Fixer Network room: JOBS (the fixers' gig offers), HIRE (recruits) and the NIGHT MARKET:
+## The Fixer Network room: JOBS (the fixers' gig offers), HIRE (the fixers' word on recruits:
+## an inbox and a dossier, Hiring) and the NIGHT MARKET:
 ## a web shop (MarketTab) selling the Night Market that's up (CPR core p.337-339) and the fixer's
 ## own stock (everything up to Premium, which needs no Night Market, p.385) in one list with a cart. Each item
 ## shows its Price Category (p.385). Every purchase, cyberware included, goes to safehouse storage;
@@ -37,6 +38,16 @@ var focus_gig := -1   ## a job opened from the CITY map: JOBS scrolls to it and 
 var custom_form := CustomGig.from_flags(OS.get_cmdline_user_args())
 var focus_custom := "--focus=custom" in OS.get_cmdline_user_args()   ## review shots: JOBS opens scrolled to the custom card
 var shop := {}   ## NIGHT MARKET: the shop's cart, filters and view while the screen is open (MarketTab.new_state)
+## HIRE: the fixer's message open in the dossier (index into Campaign.pitches); review shots pick
+## one with --pitch=<n>.
+var pitch_sel := _flag_int("--pitch=", 0)
+
+
+static func _flag_int(prefix: String, fallback: int) -> int:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(prefix):
+			return int(a.substr(prefix.length()))
+	return fallback
 
 
 func room_name() -> String:
@@ -258,52 +269,207 @@ static func short_faction(id: String) -> String:
 
 # --- Hire -----------------------------------------------------------------------------------
 
+## HIRE (owner verdict 2026-11-29, concept A, The Fixers Call): the fixers' word on recruits. Down
+## the left an inbox, one message per fixer who sent word this turnover (Campaign.pitches); on the
+## right the selected recruit's dossier: the fixer's message, who they are, their Lifepath lines
+## (the ones the fixer doesn't know shown hidden until MEET THEM), what signing costs, and MEET,
+## SIGN and PASS.
 func _hire(body: VBoxContainer) -> void:
-	var full := camp.crew.size() >= 4
-	body.add_child(UiKit.body("Crew %d of 4. Hiring costs %s eb.%s" % [camp.crew.size(), UiKit.money(int(Campaign.ECON.hire)),
-		"  The crew is full." if full else ""], 15, Hud.DIM, false))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	for i in camp.recruits.size():
-		grid.add_child(_recruit_card(i, full))
-	if camp.recruits.is_empty():
-		body.add_child(none("Nobody is looking for work."))
-	body.add_child(UiKit.scroller(grid))
+	pitch_sel = clampi(pitch_sel, 0, maxi(0, camp.pitches.size() - 1))
+	var w := get_viewport_rect().size.x if is_inside_tree() else 1280.0
+	var row := UiKit.hbox(12)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(row)
+	var left := UiKit.vbox(8)
+	left.custom_minimum_size.x = 300.0 if w < 1500.0 else 360.0
+	row.add_child(left)
+	var head := UiKit.hbox(8)
+	head.add_child(UiKit.label("WORD FROM YOUR FIXERS · %d" % camp.pitches.size(), 13, Hud.CYAN))
+	head.add_child(UiKit.spacer())
+	var full := camp.crew.size() >= Campaign.CREW_MAX
+	head.add_child(UiKit.label("CREW %d OF %d" % [camp.crew.size(), Campaign.CREW_MAX], 13, Hud.GOLD if full else Hud.DIM))
+	left.add_child(head)
+	var list := UiKit.vbox(8)
+	for i in camp.pitches.size():
+		list.add_child(_message(i))
+	if camp.pitches.is_empty():
+		list.add_child(none("No word from your fixers this time."))
+	left.add_child(UiKit.scroller(list))
+	left.add_child(UiKit.body("Fixers you've worked for send word when the board turns over. An offer stands until it turns over again.", 13, Hud.DIM))
+	var col := UiKit.vbox(0)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	col.add_child(_no_dossier() if camp.pitches.is_empty() else _dossier(pitch_sel, col))
 
 
-func _recruit_card(i: int, full: bool) -> PanelContainer:
-	var r: Combatant = camp.recruits[i]
-	var p := UiKit.panel(Hud.CYAN, 10)
+## One fixer's message in the inbox: who sent it, their one line, where and what. The selected one
+## edged in gold.
+func _message(i: int) -> PanelContainer:
+	var p: Dictionary = camp.pitches[i]
+	var on := i == pitch_sel
+	var card := UiKit.selected_panel(10) if on else UiKit.panel(Hud.CYAN, 10)
+	var v := UiKit.vbox(3)
+	card.add_child(v)
+	var top := UiKit.hbox(6)
+	top.add_child(UiKit.fit(UiKit.label("%s · FIXER %d" % [String(p.fixer), int(p.rank)], 14, Hud.GOLD if on else Hud.CYAN)))
+	if bool(p.get("met", false)):
+		top.add_child(UiKit.chip("MET", Hud.GREEN))
+	v.add_child(top)
+	v.add_child(UiKit.body("\"%s\"" % String(p.short), 14, Hud.TEXT))
+	v.add_child(UiKit.body("%s · %s" % [String(p.role).capitalize(), Hiring.cap(String(p.venue))], 12, Hud.DIM))
+	var idx := i
+	UiKit.clickable(card, func(): pitch_sel = idx; _build())
+	card.mouse_filter = Control.MOUSE_FILTER_PASS   # the wheel still scrolls the list
+	return card
+
+
+## The right-hand panel when nobody's been pitched.
+func _no_dossier() -> PanelContainer:
+	var p := UiKit.panel(Hud.CYAN, 18)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var col := UiKit.vbox(5)
-	p.add_child(col)
-	var top := UiKit.hbox(10)
-	col.add_child(top)
-	top.add_child(UiKit.portrait(portraits, r, 1000 + maxi(0, r.look_seed), 56))
+	var v := UiKit.vbox(8)
+	p.add_child(v)
+	v.add_child(UiKit.head("Nobody on offer", 30, Hud.DIM))
+	var known := camp.contacts.size()
+	v.add_child(UiKit.body("Your fixers send word of people looking for crew work when the board turns over: take a gig or rest a day and see who calls. Take gigs from new fixers and more of them will know your name.", 15, Hud.DIM))
+	v.add_child(UiKit.label("%d FIXER%s IN YOUR CONTACTS" % [known, "" if known == 1 else "S"], 13, Hud.CYAN))
+	return p
+
+
+## The dossier for pitch `i`, in column `col`: as tall as it needs, MEET, SIGN and PASS right under
+## it; when it is taller than the column, its middle scrolls and the buttons stay in view.
+func _dossier(i: int, col: Control) -> PanelContainer:
+	var p: Dictionary = camp.pitches[i]
+	var r: Combatant = camp.recruits[i]
+	var panel := UiKit.selected_panel(14)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var outer := UiKit.vbox(12)
+	panel.add_child(outer)
+	var inner := UiKit.vbox(12)
+	var sc := UiKit.scroller(inner)
+	sc.size_flags_vertical = Control.SIZE_FILL
+	outer.add_child(sc)
+	# The fixer's message, in their voice.
+	var quote := UiKit.hbox(10)
+	var bar := ColorRect.new()
+	bar.color = Hud.CYAN
+	bar.custom_minimum_size = Vector2(2, 0)
+	quote.add_child(bar)
+	var qv := UiKit.vbox(2)
+	qv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qv.add_child(UiKit.body("\"%s\"" % String(p.pitch), 15, Color(Hud.TEXT, 0.9)))
+	qv.add_child(UiKit.label("%s · %s" % [String(p.fixer), Hiring.cap(String(p.venue))], 13, Hud.CYAN))
+	quote.add_child(qv)
+	inner.add_child(quote)
+	var cols := UiKit.hbox(22)
+	inner.add_child(cols)
+	# Who they are.
+	var who := UiKit.vbox(8)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.size_flags_stretch_ratio = 0.85
+	cols.add_child(who)
+	var top := UiKit.hbox(12)
+	top.add_child(UiKit.portrait(portraits, r, 1000 + maxi(0, r.look_seed), 68))
 	var nm := UiKit.vbox(0)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(nm)
-	nm.add_child(UiKit.fit(UiKit.head(r.display_name, 28)))
-	if r.real_name != "":   # the person behind the handle (Names)
+	nm.add_child(UiKit.fit(UiKit.head(r.display_name, 30)))
+	if r.real_name != "":
 		nm.add_child(UiKit.fit(UiKit.label(r.real_name, 13, Hud.DIM)))
 	nm.add_child(UiKit.label("%s · RANK %d" % [r.role, r.role_rank], 14, Hud.CYAN))
-	nm.add_child(UiKit.label("HP %d" % r.max_hp(), 14, Hud.GREEN))
-	col.add_child(stat_grid(r))
+	var hr := UiKit.hbox(12)
+	hr.add_child(UiKit.label("HP %d" % r.max_hp(), 14, Hud.GREEN))
+	hr.add_child(UiKit.label("REP %d" % r.reputation, 14, Hud.GOLD))
+	nm.add_child(hr)
+	top.add_child(nm)
+	who.add_child(top)
+	who.add_child(stat_grid(r))
 	var sk: Array = r.skills.keys().filter(func(k): return int(r.skills[k]) > 0)
 	sk.sort_custom(func(a, b): return r.skill_base(a) > r.skill_base(b))
-	col.add_child(UiKit.body(", ".join(sk.slice(0, 5).map(func(k): return "%s %d" % [String(RulesDB.skill(k).get("name", k)), r.skill_base(k)])), 14, Color(Hud.TEXT, 0.75)))
-	col.add_child(UiKit.body(", ".join(r.weapons.map(func(w): return w.display_name())), 14, Hud.DIM))
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(spacer)
-	var cost := int(Campaign.ECON.hire)
-	var b := UiKit.button(UiKit.price_text("HIRE", cost), UiKit.NEUTRAL, Callable(), camp.eb >= cost and not full)
+	who.add_child(UiKit.body(", ".join(sk.slice(0, 6).map(func(k): return "%s %d" % [String(RulesDB.skill(k).get("name", k)), r.skill_base(k)])), 14, Color(Hud.TEXT, 0.8)))
+	var guns: Array = r.weapons.filter(func(x): return not x.builtin).map(func(x): return x.display_name())
+	who.add_child(UiKit.body(", ".join(guns) if not guns.is_empty() else "No guns", 14, Hud.DIM))
+	var chrome := Cyber.names(r.implants)
+	if not chrome.is_empty():
+		who.add_child(UiKit.body(", ".join(chrome), 14, Hud.VIOLET.lightened(0.35)))
+	# What the fixer knows of their past.
+	var life := UiKit.vbox(6)
+	life.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(life)
+	var met := bool(p.get("met", false))
+	life.add_child(UiKit.label("LIFEPATH · %s" % ("AFTER THE MEETING" if met else "WHAT %s KNOWS" % String(p.fixer)), 13, Hud.DIM))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 5)
+	for l in Hiring.dossier_lines(r, p):
+		var k := UiKit.label(String(l.label), 12, Hud.DIM)
+		k.custom_minimum_size.x = 96
+		k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		g.add_child(k)
+		if bool(l.known):
+			g.add_child(UiKit.body(String(l.text), 14, Hud.RED if String(l.kind) == "enemy" else Hud.TEXT))
+		else:
+			g.add_child(UiKit.body("????????", 14, Color(Hud.DIM, 0.45)))
+	life.add_child(g)
+	if met:
+		var m: Dictionary = p.get("meet", {})
+		var pr := Hiring.object_pronoun(p)
+		life.add_child(UiKit.body(("%s read %s right." if bool(m.get("success", false)) else "%s got little out of %s.") % [String(m.get("by", "The crew")), pr],
+			13, Hud.GREEN if bool(m.get("success", false)) else Hud.DIM))
+	# What it costs, and what to do.
+	var foot := UiKit.hbox(10)
+	outer.add_child(foot)
+	var cost := UiKit.rich("Signing [color=#%s]%s eb[/color] + %s's cut [color=#%s]%s eb[/color]" % [Hud.TEXT.to_html(false), UiKit.money(int(p.fee)),
+		UiKit.bb_escape(String(p.fixer)), Hud.TEXT.to_html(false), UiKit.money(int(p.cut))], 14, Hud.DIM)
+	cost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(cost)
+	var why := camp.sign_block(i)
+	if why != "":
+		var wl := UiKit.label(why, 13, Hud.GOLD)
+		wl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		foot.add_child(wl)
+	var pr2 := Hiring.object_pronoun(p).to_upper()
+	var mb := UiKit.button("MEET %s · 1 HOUR" % pr2, UiKit.NAV, Callable(), not met and Hiring.reader(camp.alive_crew()) != null)
+	var do_meet := func() -> Array:
+		var res := camp.meet(i)
+		if not bool(res.get("ok", false)):
+			return []
+		return ["Read %s right" % pr2.to_lower(), Hud.GREEN] if bool(res.success) else ["Hard to read", Hud.GOLD]
+	mb.pressed.connect(func(): _act_result(mb, do_meet))
+	foot.add_child(mb)
 	var nm2 := r.display_name
-	b.pressed.connect(func(): act(b, func(): camp.hire(i), "Hired %s" % nm2))
-	col.add_child(b)
-	return p
+	var sb := UiKit.button(UiKit.price_text("SIGN", Hiring.cost(p)), UiKit.PRIMARY, Callable(), why == "")
+	sb.pressed.connect(func(): act(sb, func(): camp.sign(i), "Signed %s" % nm2))
+	foot.add_child(sb)
+	var pb := UiKit.button("PASS", UiKit.NEUTRAL, Callable())
+	pb.pressed.connect(func(): act(pb, func(): camp.pass_on(i), "Passed", Hud.DIM))
+	foot.add_child(pb)
+	var fit := func() -> void:   # the scroll area as tall as the dossier, up to what the column leaves
+		if is_instance_valid(sc) and is_instance_valid(col) and is_instance_valid(foot):
+			var room := col.size.y - foot.get_combined_minimum_size().y - 12 - 28
+			sc.custom_minimum_size.y = minf(inner.get_combined_minimum_size().y, maxf(140.0, room)) if col.size.y > 0 else inner.get_combined_minimum_size().y
+	inner.minimum_size_changed.connect(fit)
+	col.resized.connect(fit)
+	if is_inside_tree():
+		fit.call_deferred()
+	return panel
+
+
+## Run `cb` (which returns [toast text, colour], or [] for nothing to say), rebuild, then toast at
+## the button's place (act, with the message known only after the action).
+func _act_result(b: Button, cb: Callable) -> void:
+	var r := b.get_global_rect() if b.is_inside_tree() else Rect2()
+	var out: Array = cb.call()
+	refresh()
+	if out.size() >= 2 and is_inside_tree():
+		var marker := Control.new()
+		add_child(marker)
+		marker.position = r.position
+		marker.size = r.size
+		toast(marker, String(out[0]), out[1])
+		marker.queue_free.call_deferred()
 
 
 ## The ten STATs in two rows of five (the book's stat block layout, p.412).

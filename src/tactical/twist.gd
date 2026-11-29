@@ -73,8 +73,10 @@ static func fits(r: Dictionary, objective: String) -> bool:
 	return obs.is_empty() or objective in obs
 
 
+## The rows a board offer can roll: those that play and fit, less the ones only a hook places
+## (`hook`: Ghost From the Past comes from a crew member's Lifepath Enemy, Campaign._enemy_hook).
 static func enabled_rows(objective := "") -> Array:
-	return rows().filter(func(r): return enabled(r) and (objective == "" or fits(r, objective)))
+	return rows().filter(func(r): return enabled(r) and not r.has("hook") and (objective == "" or fits(r, objective)))
 
 
 # --- The roll at offer time (MissionBuilder.twist) -------------------------------------------
@@ -350,6 +352,9 @@ static func _units(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
 			out.lines.append("A gang war breaks out: %s, hostile to everyone." % " and ".join(names))
 			e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": "GANG WAR"})
 			return
+		"enemy":
+			_enemy(e, spec, out)
+			return
 		"ally":
 			fid = "locals"
 			team = e.add_side(fid, "guard", false, {"twist": true, "ally": true})
@@ -371,6 +376,52 @@ static func _units(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
 		"ally": "A stranger joins the crew's side"}
 	out.lines.append(String(who.get(side, "%d more arrive" % ids.size())) + ".")
 	e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": rank.to_upper() + ("S" if ids.size() > 1 else "")})
+
+
+## Ghost From the Past (a crew member's Lifepath Enemy, e.twist.enemy: {name, of, faction, who,
+## people}): the Enemy and the rest of the people they can bring arrive, `people` in all. With a
+## faction they are its people (its roster's Mooks, the Enemy one of them by name); when that
+## faction is the gig's own they join the guards, else they are a side of their own at war with
+## everyone, as a rival crew is. A personal Enemy comes with street muscle (the row's blocks).
+static func _enemy(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
+	var en: Dictionary = e.twist.get("enemy", {}) if e.twist.get("enemy") is Dictionary else {}
+	var fid := String(en.get("faction", ""))
+	var blocks: Array = spec.get("blocks", ["boosterganger"])
+	var rank := String(spec.get("rank", "Enemy"))
+	if fid != "" and World.has_faction(fid):
+		var pool: Array = SecurityCode.tier_pool(fid, "mook", false)
+		if not pool.is_empty():
+			blocks = pool
+		rank = World.rank(fid, "mook")
+	else:
+		fid = "locals"
+	var own := fid == e.opfor_faction or fid == e.post_faction
+	var at := e.arrival_cell() if String(spec.get("at", "far")) == "far" else _deploy_cell(e)
+	if at.x < 0:
+		out.skipped.append("units")
+		return
+	var team := Encounter.OPFOR if own else e.add_side(fid, "guard", false, {"at_war": true, "twist": true})
+	var s2 := spec.duplicate()
+	if en.has("people"):
+		s2["n"] = maxi(1, int(en.people))
+	var ids := _arrive(e, s2, blocks, rank, fid, team, at)
+	if ids.is_empty():
+		out.skipped.append("units")
+		return
+	var nm := String(en.get("name", ""))
+	for u in e.units:
+		if u.id == ids[0] and nm != "":
+			(u.c as Combatant).display_name = nm
+	out.applied.append("units")
+	out.units.append_array(ids)
+	var who := nm if nm != "" else "Someone from the past"
+	var of := String(en.get("of", ""))
+	var line := "%s turns up%s" % [who, (", %s's enemy" % of) if of != "" else ""]
+	if ids.size() > 1:
+		line += ", with %d more%s" % [ids.size() - 1, (" (%s)" % World.display_name(fid)) if fid != "locals" else ""]
+	line += ", siding with the guards." if own else ", hostile to everyone."
+	out.lines.append(line)
+	e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": "ENEMY"})
 
 
 ## `spec.n` people of `fid` on side `team` step onto the map round `at`, alerted and in the

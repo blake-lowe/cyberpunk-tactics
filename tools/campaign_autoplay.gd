@@ -20,8 +20,8 @@ func _initialize() -> void:
 		while camp.crew.any(func(c): return c.hp < c.max_hp()) and guard < 10:
 			camp.rest(1)
 			guard += 1
-		while camp.crew.size() < 3 and not camp.recruits.is_empty() and camp.eb >= int(Campaign.ECON.hire):
-			camp.hire(0)
+		while camp.crew.size() < 3 and camp.cheapest_pitch() >= 0:
+			camp.sign(camp.cheapest_pitch())
 		for c in camp.crew:
 			for s in ["handgun", "shoulder_arms", "evasion"]:
 				c.raise_skill(s)

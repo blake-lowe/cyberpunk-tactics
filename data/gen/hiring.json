@@ -1,0 +1,88 @@
+{
+	"_doc": "Hiring (owner verdict 2026-11-29: concept A, The Fixers Call). Read by Hiring (src/meta/hiring.gd) and Campaign (contacts, pitches). A fixer the crew has taken a gig from is a contact; when the board turns over, 1-3 contacts each pitch one recruit who fits their trade, built by the creation method their Role Rank buys, and the pitch stands until the board turns over again. Every number here is a HOUSE-RULE: the book prices no hire, and has no rule for how a fixer's rank shapes who they send.",
+	"pitches": {
+		"_why": "HOUSE-RULE: how many contacts send word at each turnover (a d3 between lo and hi), never more than the crew has contacts.",
+		"lo": 1,
+		"hi": 3
+	},
+	"tiers": {
+		"_why": "HOUSE-RULE (owner's open question 3, recommended answer): the fixer's Role Rank picks the creation method (CPR core p.73-90: Streetrat p.74-77, Edgerunner p.88-89, Complete Package p.78, its pool by importance: Starting 62, Major Supporting 70). `fee`: the recruit's signing fee before Reputation; `rep`: the Reputation they come with, [lo, hi] (CPR core p.193: most start at 0; a fixer's better people have done something); `known`: how many of their Lifepath lines the fixer knows (open question 2). Every recruit is Role Rank 4, as all three methods start (CPR core p.142).",
+		"list": [
+			{"ranks": [1, 3], "method": "streetrat", "pool": 0, "fee": 250, "rep": [0, 1], "known": 2},
+			{"ranks": [4, 6], "method": "edgerunner", "pool": 0, "fee": 400, "rep": [1, 2], "known": 3},
+			{"ranks": [7, 8], "method": "complete_package", "pool": 62, "fee": 600, "rep": [2, 3], "known": 4},
+			{"ranks": [9, 10], "method": "complete_package", "pool": 70, "fee": 800, "rep": [3, 4], "known": 5}
+		]
+	},
+	"fees": {
+		"_why": "HOUSE-RULE (owner's open question 1, recommended answer): one payment at signing, the recruit's fee (the tier's, plus per_rep eb for each point of Reputation they bring) and the fixer's cut (per_rank eb for each of the fixer's Role Ranks). No wages, no shares.",
+		"per_rep": 50,
+		"per_rank": 50
+	},
+	"meet": {
+		"_why": "HOUSE-RULE (open question 2): MEET THEM takes an hour at the fixer's place. The crew's best reader of people rolls Human Perception (reading moods and lies; CPR core p.140, RULES-UNVERIFIED page) against DV 13 (Everyday; CPR core p.129, RULES-UNVERIFIED page): success shows every Lifepath line the fixer kept back, a failure one of them. Once per pitch.",
+		"minutes": 60,
+		"skill": "human_perception",
+		"dv": 13,
+		"fail_reveals": 1
+	},
+	"trades": {
+		"_why": "HOUSE-RULE (open question 4: only the four Roles whose abilities are played): the fixer's deals_in tags (data/world/fixers.json) that point at each Role. A fixer pitches a Role one of their tags points at, each tag one vote; a fixer none of whose tags point anywhere pitches any of the four.",
+		"solo": ["combat", "weapons", "veterans", "fights", "gigs", "crime", "armor", "betting", "exfiltration"],
+		"netrunner": ["netrunning", "programs", "information", "media", "investments", "braindance", "ids"],
+		"medtech": ["medical", "drugs", "cyberware"],
+		"tech": ["salvage", "vehicles", "supplies", "construction", "cyberware", "nomads", "smuggling"]
+	},
+	"enemy_hook": {
+		"_why": "HOUSE-RULE (open question 5): one of the crew on a gig has an Enemy whose faction is the gig's target or its guards, or whose turf (their faction's territory, else their home district) the gig is in: 3 in 10 that the Enemy turns up (Twist row lifepath_complication), at most once a gig and only on a gig with no other twist. Modest on purpose.",
+		"chance": 3,
+		"die": 10
+	},
+	"voice": {
+		"_why": "Our own lines. A fixer's band by Role Rank: street (1-3), trade (4-6), class (7+). {handle}: the recruit's handle; {them}/{their}: their pronoun; {venue}: where to meet; {fixer}: the fixer.",
+		"bands": [[1, 3, "street"], [4, 6, "trade"], [7, 10, "class"]],
+		"short": {
+			"solo": {
+				"street": ["Shooter. Cheap. Don't ask where from.", "Kid with a gun and nothing to lose.", "Street muscle. Hits what it aims at, mostly."],
+				"trade": ["Solo. Clean work, bad blood.", "Gun for hire. Did corp security once.", "Solo, steady, no habits I know of."],
+				"class": ["Best shot I've sent anyone this year.", "Ex-corporate solo. Costs. Worth it.", "Professional. Brings people home."]
+			},
+			"netrunner": {
+				"street": ["Kid can run the NET. Cheap. Don't ask.", "Self-taught runner. Deck held with tape.", "Knows a backdoor or two."],
+				"trade": ["Runner. Quiet, careful, in and out.", "Clean deck, dirty past.", "Good with ICE. Bad with people."],
+				"class": ["Walked out of a data fortress. Twice.", "The runner corps hire to stop runners.", "Top-shelf netrunner. Clean record, mostly."]
+			},
+			"medtech": {
+				"street": ["Back-alley medic. Cheap. Mostly sober.", "Patched up half the block.", "Knows where the arteries are."],
+				"trade": ["Medic. Calm under fire.", "Trauma medic between contracts.", "Ran a street clinic till it burned."],
+				"class": ["Corp trauma unit. The real thing.", "Has kept worse than you breathing.", "Field surgeon, ex-military. Steady hands."]
+			},
+			"tech": {
+				"street": ["Scav with a toolbag. Fixes anything twice.", "Builds bombs out of toasters.", "Cheap tech. Asks too many questions."],
+				"trade": ["Tech who keeps your gear running.", "Mechanic, armorer, whatever needs fixing.", "Good hands, bad luck."],
+				"class": ["Walked off a corp line with the blueprints.", "Builds what the Night Market can't sell.", "Best hands in the district. Pricey."]
+			}
+		},
+		"open": {
+			"street": ["Got somebody. Not much, but cheap.", "You want bodies, I got one.", "Friend of a friend needs work.", "Don't say I never do you favours."],
+			"trade": ["Got someone for you.", "Somebody's asking around for crew work.", "Heard you're short-handed.", "I've got a name you'll want."],
+			"class": ["I don't send just anyone.", "A professional just came free, and I thought of you.", "You've earned a better class of help.", "I've been holding this one back."]
+		},
+		"role": {
+			"solo": ["{handle} has done corp security and worse.", "{handle} shoots straight and doesn't talk about it after.", "{handle} kept boosters off a whole block for a year.", "{handle} has walked out of three firefights nobody else did."],
+			"netrunner": ["{handle} goes through ICE most runners won't touch.", "{handle} runs quiet and leaves nothing behind.", "{handle} has been in systems that don't officially exist.", "{handle} can turn a building's own cameras on it."],
+			"medtech": ["{handle} has stitched up worse than anything you'll bring home.", "{handle} kept a clinic open through two gang wars.", "{handle} works fast, doesn't faint, doesn't gossip.", "{handle} can keep a body going long enough to matter."],
+			"tech": ["{handle} can strip a rifle blind and build you a better one.", "{handle} keeps anything with a motor or a circuit running.", "{handle} rebuilt a panzer engine out of scrap once.", "{handle} fixes it in the field, under fire, with a multitool."]
+		},
+		"hook": {
+			"enemy": ["Bad blood with {enemy}. Keep that in mind.", "Somebody wants {them} gone: {enemy}.", "There's trouble following: {enemy}."],
+			"goal": ["Wants to {goal}.", "What {handle} wants: to {goal}.", "Says the plan is to {goal}."]
+		},
+		"close": {
+			"street": ["{venue}. Bring cash.", "Ask for {handle} at {venue}.", "{venue}, back corner. Don't be late."],
+			"trade": ["Meet {them} at {venue}.", "{handle} drinks at {venue}. Go see.", "{venue}, tonight, if you want {them}."],
+			"class": ["{handle} will be at {venue}, facing the door.", "{venue}. I've told {them} you're coming.", "Find {them} at {venue}. Be polite."]
+		},
+		"venue_default": "the usual spot in {district}"
+	}
+}

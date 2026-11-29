@@ -113,8 +113,16 @@ extends RefCounted
 ##     deadline null and plays as it was offered; a deadline in any other shape is dropped to null.
 ##     Stealth-only offers were cut (owner, 2026-11-29): a `stealth_only` flag is dropped and the
 ##     offer plays as an ordinary gig.
+## v25: the fixers call (owner, hiring concept A; Hiring). Recruits come as fixers' pitches: the
+##     save keeps `pitches` beside `recruits` (the same index), the fixers the crew knows
+##     (`contacts`) and the board's `turnover` count; every Combatant may carry a `lifepath`. A v24
+##     save's recruits were the old flat-fee pool with no fixer behind them: they go, and the save is
+##     marked `refill_pitches` so Campaign.from_dict has the contacts send word afresh (the
+##     migration rolls no dice). The contacts are the fixers on the v24 board (from_dict falls back
+##     to the safehouse district's fixers when there are none). The crew gets an empty `lifepath`,
+##     and the save is marked `roll_lifepaths` so from_dict rolls each one theirs.
 
-const CURRENT := 24
+const CURRENT := 25
 
 
 ## Upgrade `d` (a parsed save) to CURRENT. Returns {} for a save from a newer build, which this
@@ -149,6 +157,7 @@ static func migrate(d: Dictionary) -> Dictionary:
 			21: _v21_to_v22(d)
 			22: _v22_to_v23(d)
 			23: _v23_to_v24(d)
+			24: _v24_to_v25(d)
 		v += 1
 		d["version"] = v
 	return d
@@ -457,3 +466,19 @@ static func _v23_to_v24(d: Dictionary) -> void:
 		var dl: Variant = g.get("deadline")
 		if not (dl is Dictionary and (dl as Dictionary).has("rounds") and (dl as Dictionary).has("bonus")):
 			g["deadline"] = null
+
+
+static func _v24_to_v25(d: Dictionary) -> void:
+	d["recruits"] = []
+	d["pitches"] = []
+	d["refill_pitches"] = true
+	var contacts: Array = []
+	for g in d.get("board", []):
+		if g is Dictionary and String(g.get("fixer_id", "")) != "" and not String(g.fixer_id) in contacts:
+			contacts.append(String(g.fixer_id))
+	d["contacts"] = contacts
+	d["turnover"] = 0
+	for c in d.get("crew", []):
+		if c is Dictionary and not (c as Dictionary).get("lifepath") is Dictionary:
+			c["lifepath"] = {}
+	d["roll_lifepaths"] = true
