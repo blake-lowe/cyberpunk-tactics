@@ -255,6 +255,19 @@ func test_defend_waves_escalate_and_the_hold_wins() -> void:
 	assert_eq(e.state, "won", "then out")
 
 
+## Playtest: every defend wave was numbered from 1, so "6th Street Patrol 2" fled the scene in one log
+## line and another "6th Street Patrol 2" shot in the next. No two of the opposition share a name.
+func test_waves_never_reuse_a_name() -> void:
+	var e := _job("defend")
+	_to_round(e, 6)
+	var names := {}
+	for u in e.units.filter(func(o): return bool(e.sides[int(o.team)].opfor)):
+		var nm := String(u.c.display_name)
+		assert_false(names.has(nm), "two units called " + nm)
+		names[nm] = true
+	assert_true(e.opfor().size() + e.units.filter(func(u): return u.c.dead).size() > 3, "more than one wave came")
+
+
 func test_defend_is_lost_when_they_hold_the_room_or_wreck_the_asset() -> void:
 	var e := _job("defend")
 	var o := e.objective

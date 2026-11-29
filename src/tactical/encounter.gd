@@ -2776,6 +2776,7 @@ func _responders(fid: String, team: int, cells: Array, cap: int) -> Array:
 	var ids := []
 	for i in mini(mini(cap, tiers.size()), cells.size()):
 		var g := World.npc(dice, fid, String(tiers[i]), i + 1, String(r.get("rank", "")))
+		_number_on(g)
 		if r.has("armor"):
 			g.armor["body"] = ArmorPiece.from_id(String(r.armor))
 			g.armor["head"] = ArmorPiece.from_id(String(r.armor))
@@ -2785,6 +2786,23 @@ func _responders(fid: String, team: int, cells: Array, cap: int) -> Array:
 		init.add(g)
 		ids.append(u.id)
 	return ids
+
+
+## A newcomer numbered like someone already on the map ("Patrol 2" of an earlier wave) takes the
+## next free number of that name instead (playtest: one "6th Street Patrol 2" fled the scene and
+## another kept shooting, in the same log).
+func _number_on(g: Combatant) -> void:
+	var nm := String(g.display_name)
+	if not units.any(func(u): return String(u.c.display_name) == nm):
+		return
+	var base := nm.rstrip("0123456789").strip_edges()
+	var top := 0
+	for u in units:
+		var other := String(u.c.display_name)
+		var tail := other.trim_prefix(base).strip_edges()
+		if other.begins_with(base) and tail.is_valid_int():
+			top = maxi(top, int(tail))
+	g.display_name = "%s %d" % [base, top + 1]
 
 
 ## Reinforcements for side `team` (faction `fid`), named "<rank> <n>".
@@ -2806,6 +2824,7 @@ func _spawn_wave(roster: Array[String], label: String, team: int, fid: String, r
 			g.faction = World.faction(fid).id
 		else:
 			g = World.npc(dice, fid, roster[i], i + 1, rank, hardened)
+		_number_on(g)
 		_add(g, cells[i], team)
 		var u: Dictionary = units[-1]
 		u.alerted = true
