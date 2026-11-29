@@ -173,3 +173,9 @@ func test_reckless_units_ignore_cover() -> void:
 	var e := _enc({"tier": "lieutenant", "roll": 4}, 2)
 	assert_true(_opfor(e).all(func(u): return u.get("reckless", false)))
 	assert_true("tactic charge" in e.complication.applied)
+
+
+## Playtest: "Complication: 1 more Mook join the opposition."
+func test_the_arrival_line_agrees_with_its_count() -> void:
+	assert_eq(Complication.arrival_line(1, "Mook"), "Complication: 1 more Mook joins the opposition.")
+	assert_eq(Complication.arrival_line(2, "Lieutenant"), "Complication: 2 more Lieutenants join the opposition.")
