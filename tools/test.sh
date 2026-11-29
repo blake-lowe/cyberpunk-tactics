@@ -8,6 +8,10 @@ if command -v python3 >/dev/null 2>&1; then
   if ! python3 tools/gen_world_data.py --check; then
     echo "FAIL: data/world is out of date with docs/world (run python3 tools/gen_world_data.py)"; exit 1
   fi
+  # data/rules/lifepath.json is generated from docs/rules/lifepath.md the same way.
+  if ! python3 tools/gen_lifepath_data.py --check; then
+    echo "FAIL: data/rules/lifepath.json is out of date with docs/rules/lifepath.md (run python3 tools/gen_lifepath_data.py)"; exit 1
+  fi
 fi
 # TEST_TIMEOUT (seconds, default 900): raise it when other Godot jobs share the machine.
 # Refresh the import cache so class_name globals resolve.

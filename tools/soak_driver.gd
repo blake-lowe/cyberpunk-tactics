@@ -33,7 +33,8 @@ var stats := {"gigs": 0, "won": 0, "fled": 0, "lost": 0, "rounds": 0, "turret_un
 	"complications": 0, "utilities": 0, "neutral": 0, "peace_broken": 0, "setpieces": {}, "towers": {}, "sides": {}, "kinds": {}, "offers": {}, "looks": {}, "windows": {}, "stealth_only": {},
 	"hid": 0, "fled_units": 0, "searched": 0, "finds": {}, "leads": 0,
 	"offers_seen": 0, "offers_twisted": 0, "twists_armed": 0, "twists_sprung": {}, "clock_gigs": 0, "clock_empty": 0, "clock_rolls": 0,
-	"clock_reclaimed": 0, "clock_escalated": 0, "alarm_gigs": 0, "street_gigs": 0, "streets": {}, "civs": 0}
+	"clock_reclaimed": 0, "clock_escalated": 0, "alarm_gigs": 0, "street_gigs": 0, "streets": {}, "civs": 0,
+	"pitches": 0, "signed": 0, "met": 0, "met_read": 0, "enemy_hooks": 0, "hired_by": {}}
 var _offers_seen := {}    ## offer ids counted for the twist rate
 
 var _ctx := ""            ## "seed 3 gig 2 (title)": prefixed to failures
@@ -91,7 +92,8 @@ func run_campaign(seed_value: int, gigs: int, plan: Array = []) -> Campaign:
 
 
 ## Heal up (a few days at most), treat Critical Injuries at the clinic while the money lasts, hire
-## to three, IP into the fighting skills.
+## to three through the fixers' pitches (MEET THEM first on every other one, then SIGN the cheapest
+## the crew can afford, checking the fee and the fixer's cut come off), IP into the fighting skills.
 func _downtime(camp: Campaign) -> void:
 	for c in camp.crew:
 		while not c.injuries.is_empty() and camp.treat(c, 0):
@@ -100,12 +102,71 @@ func _downtime(camp: Campaign) -> void:
 	while camp.crew.any(func(c): return c.hp < c.max_hp()) and guard < 6:
 		camp.rest(1)
 		guard += 1
-	while camp.crew.size() < 3 and not camp.recruits.is_empty() and camp.eb >= int(Campaign.ECON.hire):
-		if not camp.hire(0):
-			break
+	_hire(camp)
 	for c in camp.crew:
 		for s in TRAIN:
 			c.raise_skill(s)
+
+
+## The HIRE tab, as a player would use it: every pitch is checked (a recruit beside each, from a
+## contact, of this turnover, priced as Hiring prices it), then the crew meets every other one and
+## signs the cheapest it can afford until it is three.
+func _hire(camp: Campaign) -> void:
+	_check_pitches(camp, "before hiring")
+	stats.pitches += camp.pitches.size()
+	for i in camp.pitches.size():
+		if (camp.turnover + i) % 2 == 0 and camp.meet(i).get("ok", false):
+			stats.met += 1
+			if bool(camp.pitches[i].meet.success):
+				stats.met_read += 1
+			if Lifepath.keys(camp.recruits[i].lifepath).any(func(k): return not k in (camp.pitches[i].known as Array)) and bool(camp.pitches[i].meet.success):
+				_fail("a read meeting left Lifepath lines hidden", "meet")
+	while camp.crew.size() < 3:
+		var i := camp.cheapest_pitch()
+		if i < 0:
+			break
+		var before := camp.eb
+		var cost := Hiring.cost(camp.pitches[i])
+		var p: Dictionary = camp.pitches[i]
+		var r: Combatant = camp.recruits[i]
+		if not camp.sign(i):
+			_fail("couldn't sign an affordable pitch", "sign")
+			break
+		if before - camp.eb != cost or cost != int(p.fee) + int(p.cut) or cost <= 0:
+			_fail("signing %s cost %d, the pitch says %d + %d" % [r.display_name, before - camp.eb, int(p.fee), int(p.cut)], "fee")
+		if not r in camp.crew or r in camp.recruits:
+			_fail("signed %s isn't on the crew" % r.display_name, "signed")
+		stats.signed += 1
+		_count("hired_by", "%s/%s" % [String(p.method), String(p.role)])
+	_check_pitches(camp, "after hiring")
+
+
+## Pitches in shape: one recruit each, from a known contact, of the board's turnover (older ones
+## expired), priced by the fixer's tier, with a Lifepath and known lines that are its lines.
+func _check_pitches(camp: Campaign, when: String) -> void:
+	if camp.pitches.size() != camp.recruits.size():
+		_fail("%d pitches for %d recruits %s" % [camp.pitches.size(), camp.recruits.size(), when], "pitch-count")
+		return
+	var fixers := {}
+	for i in camp.pitches.size():
+		var p: Dictionary = camp.pitches[i]
+		var r: Combatant = camp.recruits[i]
+		if int(p.get("turnover", -1)) != camp.turnover:
+			_fail("a pitch from turnover %d is still open at %d %s" % [int(p.get("turnover", -1)), camp.turnover, when], "pitch-expiry")
+		if not String(p.get("fixer_id", "")) in camp.contacts:
+			_fail("a pitch from %s, who isn't a contact" % String(p.get("fixer", "?")), "pitch-contact")
+		if fixers.has(String(p.get("fixer_id", ""))):
+			_fail("%s pitched twice in one turnover" % String(p.get("fixer", "?")), "pitch-twice")
+		fixers[String(p.get("fixer_id", ""))] = true
+		var t := Hiring.tier(int(p.get("rank", 0)))
+		if String(p.get("method", "")) != String(t.method) or int(p.get("cut", -1)) != Hiring.cut(int(p.rank)) or int(p.get("fee", -1)) != Hiring.signing_fee(t, r.reputation):
+			_fail("pitch for %s priced or built off its fixer's tier" % r.display_name, "pitch-tier")
+		if not r.role in Hiring.roles_for(World.fixer(String(p.fixer_id))):
+			_fail("%s pitched a %s, off their trade" % [String(p.fixer), r.role], "pitch-trade")
+		if r.lifepath.is_empty() or (p.get("known", []) as Array).any(func(k): return not k in Lifepath.keys(r.lifepath)):
+			_fail("pitch for %s: no Lifepath, or known lines it doesn't have" % r.display_name, "pitch-lifepath")
+	if camp.pitches.size() > int(Hiring.db().pitches.hi):
+		_fail("%d pitches in one turnover" % camp.pitches.size(), "pitch-many")
 
 
 ## Put the offer `pick` names on the board (if it isn't there) and return its index, or -1.
@@ -279,6 +340,10 @@ func _play(camp: Campaign) -> Encounter:
 		_fail("the offer's twist didn't reach the encounter", "twist-armed")
 	if not e.twist.is_empty():
 		stats.twists_armed += 1
+		if String(e.twist.get("id", "")) == "lifepath_complication":   # a crew member's Enemy (Campaign._enemy_hook)
+			stats.enemy_hooks += 1
+			if not e.twist.get("enemy") is Dictionary:
+				_fail("Ghost From the Past without an Enemy behind it", "enemy-hook")
 	var se: Variant = camp.active_gig.get("scene_event")   # the street round it (SceneEvent): rolled at the start, played as rolled
 	if not SceneEvent.valid(se):
 		_fail("the gig's scene event isn't one the game plays", "street-shape")
@@ -722,6 +787,11 @@ func _check_twist_report(e: Encounter, rep: Dictionary) -> void:
 func _check_campaign(camp: Campaign, when: String) -> void:
 	if camp.eb < 0:
 		_fail("eb %d %s" % [camp.eb, when], "eb")
+	if camp.crew.size() > Campaign.CREW_MAX:
+		_fail("a crew of %d %s" % [camp.crew.size(), when], "crew-max")
+	_check_pitches(camp, when)
+	if camp.crew.any(func(c): return c.lifepath.is_empty()):
+		_fail("a crew member without a Lifepath %s" % when, "lifepath")
 	for c in camp.crew:
 		if c.ip < 0:
 			_fail("%s has %d IP %s" % [c.display_name, c.ip, when], "ip")

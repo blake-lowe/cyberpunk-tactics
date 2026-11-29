@@ -4,9 +4,17 @@ extends RefCounted
 ## - "streetrat": one d10 row from the Role's STAT table, fixed skill levels.
 ## - "edgerunner": d10 per STAT column, 86 skill points over the Role's 20 skills (min 2, max 6,
 ##   x2 skills cost double), weighted toward Role skills.
-## Both start at Role Rank 4 with the Role's starting cyberware at flat Humanity Loss (p111, p117).
+## - "complete_package": a pool of STAT points (p78: 62 for a starting character, 70 for a Major
+##   Supporting one), each STAT 2-8, spent toward the Role's strong STATs; skills as Edgerunner.
+## All start at Role Rank 4 with the Role's starting cyberware at flat Humanity Loss (p111, p117).
+## Which method a recruit gets is the pitching fixer's Rank (Hiring, data/gen/hiring.json).
 
 const EDGERUNNER_SKILL_POINTS := 86  # p88
+## Complete Package (p78): the STAT pool for a starting character (Minor Supporting 50, Major
+## Supporting 70, Minor Hero 75, Major Hero 80), each STAT 2-8 at creation.
+const PACKAGE_POOL := 62
+const PACKAGE_MIN := 2
+const PACKAGE_MAX := 8
 const ROLE_SKILL_WEIGHT := 3
 
 ## Starting kit. HOUSE-RULE: the book's per-Role gear lists (p98-103) are pared down to the
@@ -37,13 +45,18 @@ const NAME_GENDER := {"female": {"femme": 0.88, "nonbinary": 0.12}, "male": {"ma
 ## their look seed (Combatant.look_seed: their body, so the name fits it; -1 leaves it unset).
 ## Naming draws one number from `dice` for its own sub-roll (Names.sub_dice), as the old fixed
 ## handle list drew one die, so the rest of the build rolls as before; with a fixed `handle` it
-## draws none (the name is seeded from the dice's state).
-static func generate(dice: Dice, role: String, method: String = "edgerunner", handle: String = "", taken: Array = [], look := -1) -> Combatant:
+## draws none (the name is seeded from the dice's state). `pool`: a Complete Package's STAT points.
+## `info`, when given, is filled with how they were named: {gender (Names.GENDERS), culture}.
+static func generate(dice: Dice, role: String, method: String = "edgerunner", handle: String = "", taken: Array = [], look := -1, pool := PACKAGE_POOL, info: Dictionary = {}) -> Combatant:
 	var rd: Dictionary = RulesDB.load_json("roles.json")["roles"][role]
 	var rows: Array = rd["stat_rows"]
 	var stats := {}
 	if method == "streetrat":
-		stats = (rows[dice.d(10) - 1] as Dictionary).duplicate()
+		var row: Dictionary = rows[dice.d(10) - 1]
+		for s in row:   # ints: JSON hands the table's numbers back as floats
+			stats[s] = int(row[s])
+	elif method == "complete_package":
+		stats = _package_stats(dice, rows, pool)
 	else:
 		for s in rows[0]:
 			stats[s] = int(rows[dice.d(10) - 1][s])
@@ -59,6 +72,8 @@ static func generate(dice: Dice, role: String, method: String = "edgerunner", ha
 		nd = Dice.new(hs if hs != 0 else 1)
 	var gender := Names.pick_weighted(nd, NAME_GENDER[body_of(look)]) if look >= 0 else Names.roll_gender(nd)
 	var who := Names.person(nd, gender, "", taken)
+	info["gender"] = String(who.get("gender", gender))
+	info["culture"] = String(who.get("culture", ""))
 	if handle == "":
 		handle = Names.handle(nd, String(who.given), taken)
 	var c := Combatant.new(handle, stats, skills)
@@ -75,7 +90,9 @@ static func generate(dice: Dice, role: String, method: String = "edgerunner", ha
 		c.medicine = {"surgery": 2, "pharma": 2, "cryo": 0}
 	c.init_humanity()
 	for w in LOADOUT.get(role, []):   # guns first: weapons[0] is the primary
-		c.weapons.append(Weapon.from_id(w))
+		# HOUSE-RULE: a Complete Package's 2,550eb (p104) buys an Excellent primary over the Role's list.
+		var q := "excellent" if method == "complete_package" and c.weapons.is_empty() else "standard"
+		c.weapons.append(Weapon.from_id(w, q))
 	var chrome: Array = []
 	for choice in rd["cyberware"]:   # the Role's list names options before their foundation at times
 		chrome.append(choice[dice.d(choice.size()) - 1])
@@ -95,6 +112,33 @@ static func body_of(look: int, team := 0) -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(look * 131 + team * 7 + 3)
 	return "female" if rng.randf() < FEMALE_BODY else "male"
+
+
+## Complete Package STATs (p78): every STAT starts at 2, then the rest of `pool` goes a point at a
+## time, never past 8, to STATs weighted by the Role's own table (the mean of its ten rows), so a
+## Solo's points lean to REF and a Netrunner's to INT and TECH. HOUSE-RULE: the book has the player
+## spend them by hand.
+static func _package_stats(dice: Dice, rows: Array, pool: int) -> Dictionary:
+	var stats := {}
+	var weight := {}
+	for s in rows[0]:
+		stats[s] = PACKAGE_MIN
+		var sum := 0.0
+		for r in rows:
+			sum += float(r[s])
+		weight[s] = pow(sum / rows.size(), 2.0)
+	var left := clampi(pool, PACKAGE_MIN * stats.size(), PACKAGE_MAX * stats.size()) - PACKAGE_MIN * stats.size()
+	while left > 0:
+		var options := []
+		var ws := []
+		for s in stats:
+			if int(stats[s]) < PACKAGE_MAX:
+				options.append(s)
+				ws.append(weight[s])
+		var pick: String = options[dice.rng.rand_weighted(PackedFloat32Array(ws))]
+		stats[pick] = int(stats[pick]) + 1
+		left -= 1
+	return stats
 
 
 static func _edgerunner_skills(dice: Dice, rd: Dictionary) -> Dictionary:

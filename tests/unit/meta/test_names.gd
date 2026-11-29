@@ -36,7 +36,7 @@ func test_no_empty_or_duplicate_names_in_a_crew() -> void:
 		var c := Campaign.new_game(s)
 		for day in 3:
 			c.day += 1
-			c.refresh_recruits()
+			c.refresh_pitches()
 			var people: Array = c.crew + c.recruits
 			var handles := {}
 			var names := {}

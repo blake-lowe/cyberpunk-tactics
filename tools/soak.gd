@@ -57,6 +57,8 @@ func _initialize() -> void:
 		100.0 * d.stats.offers_twisted / maxf(1.0, d.stats.offers_seen), d.stats.twists_armed, JSON.stringify(d.stats.twists_sprung)])
 	print("scene events: %d of %d gigs (%.0f%%) %s; %.1f bystanders a gig" % [d.stats.street_gigs, d.stats.gigs, 100.0 * d.stats.street_gigs / maxf(1.0, d.stats.gigs),
 		JSON.stringify(d.stats.streets), d.stats.civs / maxf(1.0, d.stats.gigs)])
+	print("hiring: %d pitches seen, %d met (%d read right), %d signed %s; Enemy hooks %d" % [d.stats.pitches, d.stats.met, d.stats.met_read, d.stats.signed,
+		JSON.stringify(d.stats.hired_by), d.stats.enemy_hooks])
 	print("detection clocks: %d gigs, %d ran out (%d escalated), %d rolls, %d dice won back; alarm raised on %d gigs" % [d.stats.clock_gigs,
 		d.stats.clock_empty, d.stats.clock_escalated, d.stats.clock_rolls, d.stats.clock_reclaimed, d.stats.alarm_gigs])
 	for f in d.failures:
