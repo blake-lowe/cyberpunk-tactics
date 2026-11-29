@@ -380,7 +380,7 @@ static func spawn(e: Encounter, batch: Dictionary, now: bool) -> Array:
 			u["patrol_i"] = 1
 		ids.append(u.id)
 	if not now and not ids.is_empty():
-		e.say("Complication: %d more %s join the opposition." % [ids.size(), TIER_NAMES.get(String(batch.tier), String(batch.tier))])
+		e.say(arrival_line(ids.size(), String(TIER_NAMES.get(String(batch.tier), String(batch.tier)))))
 		e.events.append({"type": "backup", "unit": ids[0], "units": ids, "label": "MORE " + String(TIER_NAMES.get(String(batch.tier), "")).to_upper() + "S"})
 	return ids
 
@@ -397,3 +397,9 @@ static func tick(e: Encounter) -> void:
 	for b in due:
 		e.complication_waves.erase(b)
 		spawn(e, b, false)
+
+
+## The log's line for a complication's late arrivals: "1 more Mook joins the opposition.", "2 more
+## Mooks join the opposition." (playtest: "1 more Mook join").
+static func arrival_line(n: int, tier_name: String) -> String:
+	return "Complication: %d more %s%s the opposition." % [n, tier_name + ("" if n == 1 else "s"), " joins" if n == 1 else " join"]

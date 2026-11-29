@@ -1117,7 +1117,7 @@ func bypass_lock() -> Dictionary:
 	if check.success:
 		_unlock(cell)
 	elif loud:
-		_noise(cur.pos)
+		_noise(cur.pos, "A LOCK'S BUZZER")
 	events.append({"type": "bypass", "unit": cur.id, "cell": cell, "ok": check.success, "loud": loud})
 	say("%s %s the lock%s." % [cur.c.display_name, "bypasses" if check.success else "fails to bypass", " and sets off a buzzer" if loud else ""])
 	if not check.success:   # a failed Electronics/Security Tech check (SPM p.25 Corporate Heist)
@@ -2748,6 +2748,7 @@ func _responders(fid: String, team: int, cells: Array, cap: int) -> Array:
 	var ids := []
 	for i in mini(mini(cap, tiers.size()), cells.size()):
 		var g := World.npc(dice, fid, String(tiers[i]), i + 1, String(r.get("rank", "")))
+		_number_on(g)
 		if r.has("armor"):
 			g.armor["body"] = ArmorPiece.from_id(String(r.armor))
 			g.armor["head"] = ArmorPiece.from_id(String(r.armor))
@@ -2757,6 +2758,23 @@ func _responders(fid: String, team: int, cells: Array, cap: int) -> Array:
 		init.add(g)
 		ids.append(u.id)
 	return ids
+
+
+## A newcomer numbered like someone already on the map ("Patrol 2" of an earlier wave) takes the
+## next free number of that name instead (playtest: one "6th Street Patrol 2" fled the scene and
+## another kept shooting, in the same log).
+func _number_on(g: Combatant) -> void:
+	var nm := String(g.display_name)
+	if not units.any(func(u): return String(u.c.display_name) == nm):
+		return
+	var base := nm.rstrip("0123456789").strip_edges()
+	var top := 0
+	for u in units:
+		var other := String(u.c.display_name)
+		var tail := other.trim_prefix(base).strip_edges()
+		if other.begins_with(base) and tail.is_valid_int():
+			top = maxi(top, int(tail))
+	g.display_name = "%s %d" % [base, top + 1]
 
 
 ## Reinforcements for side `team` (faction `fid`), named "<rank> <n>".
@@ -2778,6 +2796,7 @@ func _spawn_wave(roster: Array[String], label: String, team: int, fid: String, r
 			g.faction = World.faction(fid).id
 		else:
 			g = World.npc(dice, fid, roster[i], i + 1, rank, hardened)
+		_number_on(g)
 		_add(g, cells[i], team)
 		var u: Dictionary = units[-1]
 		u.alerted = true
@@ -2831,8 +2850,9 @@ func arrival_cell() -> Vector3i:
 	return spawn
 
 
-## Gunfire at `at` alerts guards within GUNFIRE_RANGE on any floor.
-func _noise(at: Vector3i) -> void:
+## Gunfire at `at` alerts guards within GUNFIRE_RANGE on any floor. `why`: what they heard, for the
+## alarm's reason (a failed bypass's buzzer is no gunshot).
+func _noise(at: Vector3i, why := "SHOTS HEARD") -> void:
 	_panic_near(at)
 	if not cur.is_empty() and int(cur.team) == CREW:   # the crew's gunfire or blast: the detection clock rolls (Clocks)
 		Clocks.trigger(self, "noise", int(cur.id), "%s makes noise" % cur.c.display_name)
@@ -2846,7 +2866,7 @@ func _noise(at: Vector3i) -> void:
 		if not g.alerted and not g.c.dead and Vector2(at.x - g.pos.x, at.y - g.pos.y).length() <= GUNFIRE_RANGE \
 				and absi(at.z - g.pos.z) <= 1:
 			fresh.append(g)
-	_rouse(fresh, "SHOTS HEARD")
+	_rouse(fresh, why)
 
 
 ## Alert `fresh` (and whoever of theirs is within shouting range). `why`: what put them on alert,
