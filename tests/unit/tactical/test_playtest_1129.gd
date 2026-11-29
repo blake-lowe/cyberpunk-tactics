@@ -46,6 +46,17 @@ func test_an_episode_is_said_called_out_and_its_attacks_attributed() -> void:
 		assert_eq(e.attacker_name(), u.c.display_name)
 
 
+## The banner and callout read clean: red text gets a dark ghost, not the magenta split that
+## merged into its letters (owner, 2026-11-29: "HAS LOST IT · CYBERPSYCHOSIS" read doubled).
+func test_red_display_text_gets_a_ghost_it_does_not_merge_with() -> void:
+	for col in [Hud.RED, Hud.MAGENTA, Color("ff2a6d"), Color("ff5060")]:
+		var g := Hud.ghost(col, 0.7)
+		assert_true(g.v < 0.2, "%s: a dark ghost" % col.to_html())
+		assert_true(is_equal_approx(g.a, 0.7))
+	for col in [Hud.GOLD, Color("2a8cff"), Color("ff8a24"), Hud.CYAN, Hud.TEXT]:
+		assert_eq(Hud.ghost(col, 0.6), Color(Hud.MAGENTA, 0.6), "%s keeps the magenta split" % col.to_html())
+
+
 func test_the_hire_dossier_tags_the_risk() -> void:
 	var r := Fixtures.shooter("Salmon")
 	r.tracks_humanity = true

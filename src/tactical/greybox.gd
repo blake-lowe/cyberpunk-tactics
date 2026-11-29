@@ -436,6 +436,7 @@ var _shot_ms := 0
 var _last_known := {}                  ## foe unit id → the square the crew last saw them on
 var _dev_callouts := false             ## --callouts (review renders): a crit and a wound word stacked over a crew member
 var _dev_end := ""                     ## --end=won|lost|fled (review renders): the gig ends that way, the end panel shows
+var _dev_banner := ""                  ## --banner=psychosis|alarm|running|turn (review renders): that event's banner (and callout) fires
 var _dev_peace := false                ## --peace=broken (review renders): the crew breaks a neutral house's peace
 var _jack_turret := false              ## --jack=turret (review renders): the runner also holds a turret's Control Node
 var _jack_mode := ""                   ## --jack=<mode> (review renders): turret | camera | lock | eyedee | held | ice (_demo_net_work)
@@ -520,6 +521,7 @@ func _ready() -> void:
 			"gigact": _dev_gigact = kv[1]   # review renders: scan (the Netrunner Scans) | door (beside a closed door, the button hovered) | camera (beside a camera, DISABLE CAMERA hovered) | pause (the Esc menu)
 			"callouts": _dev_callouts = true   # review renders: -14, CRITICAL · BROKEN RIBS and MORTALLY WOUNDED stacked
 			"end": _dev_end = kv[1]   # review renders: the gig ends this way (won | lost | fled), the end panel shows
+			"banner": _dev_banner = kv[1]   # review renders: psychosis | alarm | running | turn: that event's banner (and callout), shot after --delay
 			"peace": _dev_peace = true   # review renders: --peace=broken: the crew breaks a neutral house's peace (Totentanz)
 			"exposure": _dev_exposure = float(kv[1])   # review renders: tonemap exposure x s (darkens world and units alike)
 			"gamma": _dev_gamma = float(kv[1])   # review renders: grade power curve x s
@@ -815,11 +817,14 @@ func _process(delta: float) -> void:
 			_float(cu, "-14", Hud.RED)
 			_float(cu, "CRITICAL · BROKEN RIBS", Hud.GOLD)
 			_wound_word(cu, "mortal")
+		if _frames == 10 and _dev_banner != "":
+			_demo_ms = Time.get_ticks_msec()
+			_demo_banner(_dev_banner)
 		if _frames == 10 and _dev_end != "":
 			_demo_ms = Time.get_ticks_msec()
 			enc.state = _dev_end
 			_after_action()
-		var shoot_now: bool = _frames >= 12 if not (_attack_demo or _jack_demo or _av_demo != "" or _dev_peace or _dev_end != "" or _dev_callouts or _dev_grapple != "" or _dev_morale != "" or _dev_clock != "" or _dev_gigact != "") else (_demo_ms > 0 and Time.get_ticks_msec() - _demo_ms >= int(_shot_delay * 1000.0 / Engine.time_scale))
+		var shoot_now: bool = _frames >= 12 if not (_attack_demo or _jack_demo or _av_demo != "" or _dev_peace or _dev_end != "" or _dev_banner != "" or _dev_callouts or _dev_grapple != "" or _dev_morale != "" or _dev_clock != "" or _dev_gigact != "") else (_demo_ms > 0 and Time.get_ticks_msec() - _demo_ms >= int(_shot_delay * 1000.0 / Engine.time_scale))
 		if shoot_now and _shot_ms == 0:
 			if _perf:
 				print("PERF cam=%s draw_calls=%d objects=%d primitives=%d nodes=%d units=%d civs=%d" % [cam_target, 
@@ -6722,6 +6727,19 @@ func _ev_target_runs(e: Dictionary) -> void:
 	_hud_refresh()
 
 
+## --banner (review renders): fire one event's banner, and its callout where it has one, over the
+## first crew member.
+func _demo_banner(kind: String) -> void:
+	var cu: Dictionary = enc.units.filter(func(o): return o.team == Encounter.CREW)[0]
+	match kind:
+		"psychosis": _ev_psychosis({"unit": cu.id, "on": true})
+		"alarm": hud.turn_banner("DETECTED  ·  ALARM RAISED", Hud.RED)
+		"running":
+			_float(cu, "RUNNING", FLEE_COL, CalloutQueue.WOUND_LIFE_MS)
+			hud.turn_banner("THE TARGET IS RUNNING · ESCAPES IN 3 ROUNDS", FLEE_COL)
+		"turn": hud.turn_banner("%s  ·  YOUR MOVE" % cu.c.display_name.to_upper(), Hud.GOLD)
+
+
 ## A crew member's cyberpsychosis episode starts (Encounter._psychosis_note): the camera on them, a
 ## red callout over them and a banner naming them; when it ends, a quieter word.
 func _ev_psychosis(e: Dictionary) -> void:
@@ -7806,7 +7824,7 @@ func _float_at(wp: Vector3, text: String, col: Color, lane: Variant = null, life
 	l.add_theme_color_override("font_color", col)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_shadow_color", Color(Hud.MAGENTA, 0.6))
+	l.add_theme_color_override("font_shadow_color", Hud.ghost(col, 0.6))
 	l.add_theme_constant_override("shadow_offset_x", 2)
 	var sr := _safe_rect()
 	var p := _to_screen(wp) - Vector2(30, 20)
