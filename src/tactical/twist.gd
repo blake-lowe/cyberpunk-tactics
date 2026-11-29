@@ -261,8 +261,21 @@ static func spring(e: Encounter) -> void:
 	ev["cells"] = e.extract_cells.keys() if "extraction" in out.applied else []
 	if "objective" in out.applied:
 		ev["cells"] = [out.moved]
-	e.say("Plot twist: %s. %s %s" % [String(e.twist.label), String(r.get("note", "")).capitalize(), text])
+	e.say(log_line(String(e.twist.label), String(r.get("note", "")), text))
 	e._twist_busy = false
+
+
+## The log's line for a twist: "Plot twist: <label>. <Note>. <what it did>". The note is a sentence
+## (first letter up, a full stop), not Title Case run into the next one (playtest: "... Wrecks The
+## Plan For Profit A rival crew of 1").
+static func log_line(label: String, note: String, text: String) -> String:
+	var parts: Array[String] = ["Plot twist: %s." % label]
+	note = note.strip_edges()
+	if note != "":
+		parts.append(note.left(1).to_upper() + note.substr(1) + ("" if note.ends_with(".") else "."))
+	if text.strip_edges() != "":
+		parts.append(text.strip_edges())
+	return " ".join(parts)
 
 
 ## One line for the round tab once it has sprung ("" before): "TWIST · HEAVIES CALLED IN".

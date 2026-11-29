@@ -115,6 +115,14 @@ func test_hired_muscle_brings_armed_reinforcements() -> void:
 	assert_true(e.log.any(func(l): return String(l).begins_with("Plot twist: Heavies Called In.")))
 
 
+## Playtest: the log read "Plot twist: Freelancer Crashes In. An Outsider Wrecks The Plan For Profit A
+## rival crew of 1 ...": the note Title Cased and run into the next sentence.
+func test_the_log_line_reads_as_sentences() -> void:
+	var l := Twist.log_line("Freelancer Crashes In", "an outsider wrecks the plan for profit", "A rival crew of 1 is after the same prize.")
+	assert_eq(l, "Plot twist: Freelancer Crashes In. An outsider wrecks the plan for profit. A rival crew of 1 is after the same prize.")
+	assert_eq(Twist.log_line("Heavies Called In", "", ""), "Plot twist: Heavies Called In.")
+
+
 func test_no_way_back_moves_the_extraction_point() -> void:
 	var e := _enc("no_way_back", "snatch")
 	var old: Array = e.extract_cells.keys()
