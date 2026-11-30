@@ -518,7 +518,7 @@ A dull office building above a secret fight club where furious execs come to bra
 
 ```world locations.locations.north_heywood_15
 {
-	"name": "Perennial Heights/The Rupture",
+	"name": "Perennial Heights (The Rupture)",
 	"district": "north_heywood",
 	"number": 15,
 	"type": "venue",

@@ -670,7 +670,7 @@ Pacifica HQ of the world's largest video game company above Night City's biggest
 
 ```world locations.locations.kabuki_19
 {
-	"name": "Segotari HQ/EXCEL-1",
+	"name": "Segotari HQ (EXCEL-1)",
 	"district": "kabuki",
 	"number": 19,
 	"type": "corp_hq",
@@ -778,7 +778,7 @@ Martial arts school: Arasaka-te for beginners, advanced arts in Tora-no-Ana; the
 
 ```world locations.locations.kabuki_22
 {
-	"name": "Tyger Dojo/Tora-no-Ana",
+	"name": "Tyger Dojo (Tora-no-Ana)",
 	"district": "kabuki",
 	"number": 22,
 	"type": "school",

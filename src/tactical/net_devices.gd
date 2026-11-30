@@ -363,11 +363,23 @@ static func feeding(e: Encounter) -> Dictionary:
 	return out
 
 
+## Whether File node `n` is the job's target (the objective's node in its structure's NET).
+static func is_target_file(e: Encounter, n: Dictionary) -> bool:
+	var sid := int(e.objective.get("structure", -2))
+	if int(e.objective.get("node", -2)) != int(n.get("id", -3)) or not e.m.architectures.has(sid):
+		return false
+	var a: NetArchitecture = e.m.architectures[sid]
+	return int(n.id) < a.nodes.size() and is_same(a.nodes[int(n.id)], n)
+
+
 ## Eye-Dee's answer for File node `n` (p.199: what the data is and its value): {what, value,
-## tier}. What it is comes from the room its terminal stands in (data/rules/net_devices.json files).
+## tier}. What it is comes from the room its terminal stands in (data/rules/net_devices.json files);
+## the target File is named for the job's item ("the fixer's notebook") where it has one.
 static func file_info(e: Encounter, n: Dictionary) -> Dictionary:
 	var f: Dictionary = db().files
 	var what := String(n.get("label", ""))
+	if is_target_file(e, n) and e.obj != null and e.obj.item_short("") != "":   # playtest 2: the job's own item, not "parts inventory"
+		what = "the " + e.obj.item_short("")
 	var did := int(n.get("device", -1))
 	if what == "" and did >= 0 and did < e.m.devices.size():
 		var r := int(e.m.devices[did].get("room", -1))

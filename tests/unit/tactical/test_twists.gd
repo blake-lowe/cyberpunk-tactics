@@ -326,7 +326,7 @@ func test_the_debrief_names_the_twist_that_sprang() -> void:
 	e.state = "fled"
 	var rep := c.resolve(e)
 	assert_eq(String(rep.twist.id), "trap_location")
-	assert_true(DebriefScreen.twist_line(rep).begins_with("Rigged Site, round 0: extra defences nobody mentioned."), DebriefScreen.twist_line(rep))
+	assert_true(DebriefScreen.twist_line(rep).begins_with("Rigged Site, from the start: extra defences nobody mentioned."), DebriefScreen.twist_line(rep))
 	assert_eq(DebriefScreen.twist_line({"twist": {}}), "", "none sprang: nothing said")
 	Hud._fonts()
 	var ds := DebriefScreen.new()

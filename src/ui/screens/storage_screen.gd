@@ -90,13 +90,22 @@ func _settle(c: Combatant) -> void:
 		slot = ("w%d" % (c.weapons.size() - 1) if c and not c.weapons.is_empty() else "wadd") if wi >= 0 else (all[0] if not all.is_empty() else "wadd")
 	_keys = Loadout.storage_keys(camp, _filter(), sort_mode)
 	if not pick in _keys:
-		pick = ""
-		for k in _keys:
-			if Loadout.fits(slot, k):
-				pick = k
-				break
+		pick = first_pick(camp, c, slot, _keys)
 		if pick == "" and not _keys.is_empty() and filter != "":
 			pick = _keys[0]
+
+
+## The item a slot's list opens on: the first that fits and can be equipped now, else the first
+## that fits (playtest 2: the kit picker opened on an "all assigned" item with no EQUIP button).
+static func first_pick(cp: Campaign, c: Combatant, p_slot: String, keys: Array) -> String:
+	var fit := ""
+	for k in keys:
+		if Loadout.fits(p_slot, String(k)):
+			if c != null and Loadout.equip_block(cp, c, p_slot, String(k)) in ["", "equipped"]:
+				return String(k)
+			if fit == "":
+				fit = String(k)
+	return fit
 
 
 func _filter() -> String:

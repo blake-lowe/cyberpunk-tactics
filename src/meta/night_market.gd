@@ -117,6 +117,13 @@ static func sold_out(market: Dictionary) -> bool:
 	return not st.is_empty() and st.values().all(func(v): return int(v) <= 0)
 
 
+## Whether the market has nothing left the game sells (sold out, or it never had a piece the game
+## plays: e.g. Clothing and Fashionware + Food and Drugs). HOUSE-RULE (owner, playtest 2): such a
+## market packs up the next day like a sold-out one, so an empty market doesn't stand all week.
+static func spent(market: Dictionary) -> bool:
+	return stock_left(market) <= 0
+
+
 ## How many pieces the market has left in all (staples aside).
 static func stock_left(market: Dictionary) -> int:
 	var n := 0

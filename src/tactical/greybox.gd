@@ -2086,6 +2086,7 @@ func _draw_markers(c: Control) -> void:
 	if _alt_on and ap_icons:
 		for p in AccessPoints.seen(enc, fog_on):
 			ap_cells[p.cell] = true
+	var used: Array[Rect2] = []   # labels already drawn: one that would overlap moves up (eliminate's markers sit close)
 	for mk in objective_marks():
 		var wp: Vector3 = mk[0]
 		var col: Color = mk[2]
@@ -2106,6 +2107,7 @@ func _draw_markers(c: Control) -> void:
 			var label := Hud.marker_label(String(mk[1]), dist)
 			var lw := Hud.F_BOLD.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT).x
 			var lp := Vector2(clampf(sp.x - lw * 0.5, r.position.x, r.end.x - lw), y - 22 * k)   # long names stay on screen
+			lp.y = Hud.clear_label_y(used, Rect2(lp - Vector2(0, Hud.MARK_FONT), Vector2(lw, Hud.MARK_FONT + 4)))
 			c.draw_string_outline(Hud.F_BOLD, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT, 4, Color(0, 0, 0, 0.85))
 			c.draw_string(Hud.F_BOLD, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT, col)
 		else:
@@ -4350,8 +4352,7 @@ func _click_tool() -> void:
 			if hover.x >= 0:
 				r = enc.throw_grenade(hover, 0)
 		"stabilize":
-			if not t.is_empty():
-				r = enc.stabilize(t)
+			r = enc.stabilize(t) if stabilize_hint(enc, t) == "" else {"ok": false, "reason": stabilize_hint(enc, t)}
 		"grab":
 			r = enc.grapple(t) if not t.is_empty() else {"ok": false, "reason": "select an adjacent enemy"}
 		"break":
@@ -4488,11 +4489,22 @@ func _tool_hover() -> void:
 			var bp := enc.escape_preview(t)
 			hud.tip(("[code][font_size=44]%d%%[/font_size][/code]  to break the hold" % roundi(bp.chance * 100)) if bp.ok else "[color=#ff3b4f]%s[/color]" % String(bp.reason).capitalize(), mouse, "// BREAK HOLD", Hud.GREEN)
 		"stabilize":
-			if t.is_empty() or not enc.allied(t.team, enc.cur.team) or t.c.wound_state() != Combatant.Wound.MORTAL:
-				hud.tip("Pick a Mortally Wounded ally in reach", mouse, "// STABILIZE", Hud.GREEN)
+			var sh := stabilize_hint(enc, t)
+			if sh != "":   # playtest 2: odds showed over an ally 2 squares off, and the click did nothing
+				hud.tip(sh, mouse, "// STABILIZE", Hud.GREEN)
 				return
 			var pct3 := roundi(Check.chance_vs_dv(maxi(c.skill_base("first_aid"), c.skill_base("paramedic")) - c.action_penalty(), t.c.stabilization_dv()) * 100)
 			hud.tip("[code][font_size=44]%d%%[/font_size][/code] vs DV%d · TECH + First Aid" % [pct3, t.c.stabilization_dv()], mouse, "// STABILIZE", Hud.GREEN)
+
+
+## Why the STABILIZE tool can't be used on `t` from where the active unit stands, in the words the
+## hover and the toast use; "" when it can (then the hover shows the odds).
+static func stabilize_hint(e: Encounter, t: Dictionary) -> String:
+	if t.is_empty() or not e.allied(int(t.team), int(e.cur.team)) or t.c.dead or t.c.wound_state() != Combatant.Wound.MORTAL:
+		return "Pick a Mortally Wounded ally in reach"
+	if not e.can_reach_to_stabilize(e.cur, t):
+		return "Too far: get adjacent to stabilize them"
+	return ""
 
 
 func _jack_in() -> void:
@@ -8034,7 +8046,7 @@ func _update_hover() -> void:
 		if cover_mode and enc.los.blocker(hover) != "":
 			hud.tip("[b]%s[/b]" % ("Cover piece · [code]%d HP[/code]" % enc.los.cover_hp[hover] if enc.los.cover_hp.get(hover, 0) > 0 else "Wall / door"), mouse, "// SHOOT COVER", Hud.GOLD)
 		elif move_opts.has(hover):
-			var p: Array[Vector3i] = enc._with_locks(func(): return enc.nav.path(enc.cur.pos, hover, enc.occupied(enc.cur)))
+			var p: Array[Vector3i] = enc._with_locks(func(): return enc.nav.path(enc.cur.pos, hover, enc._blocking(enc.cur)))   # the squares move_to walks (allies and bystanders passed)
 			var ws := _watch_status()
 			var warn := ""
 			if ws.seen > 0:

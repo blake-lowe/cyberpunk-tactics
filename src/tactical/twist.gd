@@ -655,4 +655,4 @@ static func _devices(e: Encounter, spec: Dictionary, out: Dictionary) -> void:
 	var parts := []
 	for k in added:
 		parts.append("%d %s%s" % [int(added[k]), String(k), "" if int(added[k]) == 1 else "s"])
-	out.lines.append("The site's rigged: %s nobody mentioned, off the NET." % " and ".join(parts))
+	out.lines.append("%s, off the NET." % " and ".join(parts))   # the note already says nobody mentioned them (playtest 2: it said so twice)

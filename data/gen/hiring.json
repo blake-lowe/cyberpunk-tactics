@@ -66,7 +66,7 @@
 		"open": {
 			"street": ["Got somebody. Not much, but cheap.", "You want bodies, I got one.", "Friend of a friend needs work.", "Don't say I never do you favours."],
 			"trade": ["Got someone for you.", "Somebody's asking around for crew work.", "Heard you're short-handed.", "I've got a name you'll want."],
-			"class": ["I don't send just anyone.", "A professional just came free, and I thought of you.", "You've earned a better class of help.", "I've been holding this one back."]
+			"class": ["I don't send just anyone.", "A professional just came free, and I thought of you.", "Word is you could use a better class of help.", "I've been holding this one back."]
 		},
 		"role": {
 			"solo": ["{handle} has done corp security and worse.", "{handle} shoots straight and doesn't talk about it after.", "{handle} kept boosters off a whole block for a year.", "{handle} has walked out of three firefights nobody else did."],

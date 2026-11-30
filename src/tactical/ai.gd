@@ -628,7 +628,7 @@ static func _lead_on(e: Encounter, u: Dictionary, crew: Array, goal: Array) -> v
 	var opts := e.move_options()
 	if e.turn.action_available:
 		opts.merge(e._with_locks(func(): return e.nav.reachable(u.pos, e.turn.squares_available() + e.turn.run_squares(), e._blocking(u))))
-		for v in e.occupied(u):
+		for v in e._no_stop(u):   # a crew member on the rendezvous trades squares (Encounter._swaps_with)
 			opts.erase(v)
 	var best: Vector3i = u.pos
 	var best_s := INF

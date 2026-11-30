@@ -130,6 +130,27 @@ static func resolve(dice: Dice, attacker: Combatant, weapon: Weapon, defender: C
 	return r
 
 
+## The most HP damage one hit of `weapon` can put through `defender`'s armour at `location` with
+## its best roll (every die a 6; Autofire at its full multiplier, p173), Spot Weakness included
+## (p146), after armour as apply_damage takes it (halved by melee, p176; ignored under a weapon's
+## ignores_sp_below, p348-349). 0 for a weapon that does no damage (p347-349). Leaves out the
+## 2-sixes Critical Injury (p220), which ignores armour: a 1-in-36 chance isn't a fighting threat.
+static func best_through(attacker: Combatant, weapon: Weapon, defender: Combatant, location := "body") -> int:
+	var fx := weapon.fx()
+	if fx.get("no_damage", false):
+		return 0
+	var dmg := weapon.dice() * 6
+	if weapon.autofire_mult() > 0:
+		dmg = maxi(dmg, 12 * weapon.autofire_mult())
+	dmg += attacker.awareness_level("spot_weakness")
+	var sp := defender.sp(location)
+	if sp < int(fx.get("ignores_sp_below", 0)):
+		sp = 0
+	if weapon.halves_sp():
+		sp = ceili(sp / 2.0)
+	return maxi(0, dmg - sp)
+
+
 ## Apply rolled damage `r.damage` at `r.location`. Fills r.through and r.crits.
 ## Used by attacks and by area effects (explosions) that hit a combatant.
 ## `fx` is the weapon's special rules (weapons.json): ignores_sp_below (Kendachi, EMG-86),

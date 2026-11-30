@@ -160,12 +160,19 @@ static func market_up(camp: Campaign) -> bool:
 	return not (camp.market.get("categories", []) as Array).is_empty()
 
 
-## "Night Market here · 23 pieces in stock" (or "· sold out"); "No Night Market is up".
+## "Night Market here · 23 pieces in stock"; "No Night Market is up". "Sold out" only when truly
+## nothing is for sale (no market stock and no fixer's staples); otherwise the note says the market
+## is picked clean, or had nothing we can use, and that it moves on tomorrow.
 static func market_note(camp: Campaign) -> String:
 	if not market_up(camp):
 		return "No Night Market is up"
 	var n := NightMarket.stock_left(camp.market)
-	return "Night Market here · %s" % ("sold out" if n == 0 else "%d piece%s in stock" % [n, "" if n == 1 else "s"])
+	if n > 0:
+		return "Night Market here · %d piece%s in stock" % [n, "" if n == 1 else "s"]
+	if NightMarket.staples().is_empty():
+		return "Night Market here · sold out"
+	var why := "picked clean" if NightMarket.sold_out(camp.market) else "nothing we can use"
+	return "Night Market here · %s · moves on tomorrow" % why
 
 
 ## A market item's badge: "3 IN STOCK".

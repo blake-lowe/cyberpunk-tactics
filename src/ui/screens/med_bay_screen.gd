@@ -871,7 +871,7 @@ func _injuries(body: VBoxContainer) -> void:
 			var txt := "%s (%s)" % [String(inj.get("name", "injury")), String(inj.get("location", ""))]
 			row.add_child(UiKit.fit(UiKit.label(txt, 16, Hud.RED)))
 			if not t.is_empty():
-				row.add_child(UiKit.label("Treatment: %s DV%d" % [String(RulesDB.load_json("skills.json")["skills"].get(String(t.get("skill", "")), {}).get("name", t.get("skill", ""))), int(t.get("dv", 0))], 13, Hud.DIM))
+				row.add_child(UiKit.label(treatment_text(t), 13, Hud.DIM))
 			var idx := i
 			var cc: Combatant = c
 			var nm := String(inj.get("name", "injury"))
@@ -880,3 +880,10 @@ func _injuries(body: VBoxContainer) -> void:
 			row.add_child(b)
 	if not any:
 		list.add_child(none("Nobody has a Critical Injury."))
+
+
+## The Critical Injury row's note on its Treatment (p223): the skill it takes. No DV (playtest 2):
+## a clinic does it for the fee (Campaign.treat), nobody on the crew rolls.
+static func treatment_text(t: Dictionary) -> String:
+	var sk := String(RulesDB.load_json("skills.json")["skills"].get(String(t.get("skill", "")), {}).get("name", t.get("skill", "")))
+	return "A clinic's %s, for the fee" % sk if sk != "" else "A clinic's treatment, for the fee"

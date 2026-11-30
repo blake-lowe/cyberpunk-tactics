@@ -1320,8 +1320,9 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 		_econ.add_child(_text(action_text(t), F_DISPLAY, 20, CYAN if act else Color(DIM, 0.6)))
 		var mv := t.squares_available()
 		var mvmax := maxi(1, c.stat("MOVE"))
-		_econ.add_child(_text("MOVE", F_DISPLAY, 20, CYAN if mv > 0 else Color(DIM, 0.6)))   # squares and metres: the move tooltip (owner: just MOVE + bar)
-		var mm := Meter.new(float(mv) / mvmax, mvmax, CYAN, STATUS_BAR_W, 11)
+		var jacked := enc.runs.has(enc.cur.id)   # playtest 2: in the NET the map's clicks pick nodes; walking needs a Jack Out first
+		_econ.add_child(_text(move_word(jacked), F_DISPLAY, 20, CYAN if mv > 0 and not jacked else Color(DIM, 0.6)))   # squares and metres: the move tooltip (owner: just MOVE + bar)
+		var mm := Meter.new(float(mv) / mvmax, mvmax, CYAN if not jacked else Color(DIM, 0.6), STATUS_BAR_W, 11)
 		mm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_econ.add_child(mm)
 		var exhausted := not act and mv == 0
@@ -1349,6 +1350,24 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 	if enc.state != "playing" and end_toast != "-":   # "-": the view's end banner says it (Greybox._finish_gig)
 		toast(end_toast if end_toast != "" else "GIG %s" % ("COMPLETE" if enc.state == "won" else ("ABANDONED" if enc.state == "fled" else "FAILED")), 1e9)
 	_layout.call_deferred()
+
+
+## The baseline y for a marker label whose box is `box` (top-left at its text's top) so it overlaps
+## none of `used`, moving up a line at a time; the box it ends in is added to `used`.
+static func clear_label_y(used: Array[Rect2], box: Rect2) -> float:
+	var b := box
+	for i in 8:
+		if not used.any(func(u: Rect2): return u.intersects(b)):
+			break
+		b.position.y -= b.size.y + 2.0
+	used.append(b)
+	return b.position.y + Hud.MARK_FONT
+
+
+## The unit card's move label: MOVE, or, jacked in (the map's clicks go to the NET), what to do
+## to walk.
+static func move_word(jacked: bool) -> String:
+	return "JACK OUT TO MOVE" if jacked else "MOVE"
 
 
 ## The one-word close-quarters state for a unit card: GRAPPLED BY X, GRAPPLING X (HUMAN SHIELD),
@@ -1399,7 +1418,7 @@ func round_tab(enc: Encounter) -> void:
 	if step != "":
 		_round_line(step, F_TERM, Hud.ts(15), Color(TEXT, 0.85))
 	for sl in shape_lines(enc):   # the job's shape (Campaign.shape): its window
-		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") or sl.contains("ESCAPES") else GOLD)
+		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") or sl.contains("ESCAPES") or sl.contains("LOST") or sl.begins_with("THEY OUTNUMBER") else GOLD)
 	var al := alert_lines(enc)
 	_round_line(al[0], F_DISPLAY, 20, RED if al[0] != "UNDETECTED" else CYAN)
 	for i in range(1, al.size()):
@@ -1435,7 +1454,7 @@ static func shape_lines(enc: Encounter) -> Array[String]:
 	var out: Array[String] = []
 	var own := enc.obj.shape_line() if enc.obj != null else ""   # the job's own (a mark on the run: TARGET ESCAPES IN 3)
 	if own != "":
-		out.append(own)
+		out.append_array(own.split("\n"))
 	match enc.window_state:
 		"open":
 			var c := Clocks.get_clock(enc, "window")

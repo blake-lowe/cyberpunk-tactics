@@ -695,9 +695,12 @@ func end_turn() -> void:
 	# On fire (Hellhound p207, flamethrower p348): direct damage at the end of each Turn until an
 	# Action puts it out (put_out_fire, CPR core p.180). Spending the Action on anything else (a
 	# shot, a reload) doesn't: the old rule here did, so a burning shooter never burned.
-	if turn != null and not cur.is_empty() and not m.hazards.is_empty():
+	# Off the map this turn (fled the scene, Morale): nothing at the Turn's end happens to them
+	# (playtest 2: "Patrol 7 flees the scene." then "Patrol 7 takes 5 from strained injuries.").
+	var gone := not cur.is_empty() and bool(cur.get("fled", false))
+	if turn != null and not cur.is_empty() and not gone and not m.hazards.is_empty():
 		Hazards.end_of_turn(self, cur)   # ending the Turn in flames, a hot zone or fumes (p.180-181)
-	if turn != null and not cur.is_empty() and cur.c.burning > 0:
+	if turn != null and not cur.is_empty() and not gone and cur.c.burning > 0:
 		var b0: int = cur.c.wound_state()
 		cur.c.hp -= cur.c.burning
 		events.append({"type": "harm", "unit": cur.id, "damage": cur.c.burning, "source": "BURNING", "wound_before": b0, "wound_after": cur.c.wound_state()})
@@ -715,7 +718,7 @@ func end_turn() -> void:
 					cur.c.injuries.erase(inj)
 	if turn != null:
 		var before: int = cur.c.wound_state()
-		var dmg := turn.end()
+		var dmg := turn.end() if not gone else 0
 		if dmg > 0:
 			say("%s takes %d from strained injuries." % [cur.c.display_name, dmg])
 			events.append({"type": "harm", "unit": cur.id, "damage": dmg, "source": "STRAIN", "wound_before": before, "wound_after": cur.c.wound_state()})
@@ -1660,11 +1663,19 @@ func _civilians_tick() -> void:
 		if goal.is_empty():
 			continue
 		var occ := occupied(u)
-		var reach: Dictionary = nav.reachable(u.pos, 10, occ)
+		var through := occ.duplicate()   # they squeeze past the crew (_swaps_with), never stop on them
+		for o in units:
+			if _swaps_with(o, u):
+				through.erase(o.pos)
+		var reach: Dictionary = nav.reachable(u.pos, 10, through)
 		var best: Vector3i = u.pos
 		var stuck: Vector3i = u.pos   # the closest stop counting 1-wide ways and doorways, if nothing else gets closer
+		var out_past := Vector3i(-1, -1, -1)   # a way off the map with one of the crew standing on it
 		for cell in reach:
 			if occ.has(cell):
+				if way == "flee" and not through.has(cell) and int(goal.get(cell, 9999)) == 0 \
+						and (out_past.x < 0 or int(reach[cell]) < int(reach[out_past]) or (int(reach[cell]) == int(reach[out_past]) and cell < out_past)):
+					out_past = cell   # playtest 2 (seed 303, the motel's only door): squeeze past them and out
 				continue
 			var d := int(goal.get(cell, 9999))
 			if d < int(goal.get(stuck, 9999)):
@@ -1673,8 +1684,10 @@ func _civilians_tick() -> void:
 				best = cell
 		if best == u.pos:
 			best = stuck
+		if out_past.x >= 0 and int(goal.get(best, 9999)) > 0:
+			best = out_past
 		if best != u.pos:
-			var path: Array[Vector3i] = nav.path(u.pos, best, occ)
+			var path: Array[Vector3i] = nav.path(u.pos, best, through)
 			var full: Array = [u.pos]
 			full.append_array(path)
 			u.pos = best
@@ -3012,9 +3025,46 @@ func _keys(callable: Callable) -> Variant:
 
 func move_options() -> Dictionary:
 	var opts: Dictionary = _with_locks(func(): return nav.reachable(cur.pos, turn.squares_available(), _blocking(cur)))
-	for v in occupied(cur):   # you can pass allies but not stop on them
+	for v in _no_stop(cur):   # you can pass allies but not stop on them
 		opts.erase(v)
 	return opts
+
+
+## Squares `u` can't end a move on: everyone else's, but a bystander's it can swap with
+## (_swaps_with: the bystander steps back onto the mover's last square).
+func _no_stop(u: Dictionary) -> Dictionary:
+	var occ := occupied(u)
+	for o in units:
+		if _swaps_with(u, o):
+			occ.erase(o.pos)
+	return occ
+
+
+## HOUSE-RULE (owner approved, playtest 2: a panicked vendor on the one square inside a motel's
+## only door, wanting out through the door the crew stood on, held both sides for four rounds):
+## a crew member moves through a bystander's square, or swaps squares with them, as through an
+## ally's; the bystander, likewise, through the crew's (_civilians_tick). A panicked bystander who
+## can still move (not one turned hostile); calm ones still block (everyday life steps aside on its
+## own: StreetLife), as never a guard, a ward or the downed.
+## Likewise (playtest 2: crew standing on all seven rendezvous squares held an escort's client off
+## them), a ward swaps with a crew member who stands on the square the ward is headed for
+## (Objective.ward_goal).
+func _swaps_with(mover: Dictionary, o: Dictionary) -> bool:
+	if o == mover or o.c.dead:
+		return false
+	if is_hostage(mover) and int(o.team) == CREW and not is_hostage(o) and not o.get("civ", false):
+		return obj != null and obj.ward_goal().has(o.pos)
+	return bool(o.get("civ", false)) and bool(o.get("panic", false)) and o.c.can_act() \
+		and int(mover.team) == CREW and not mover.get("civ", false) and not is_hostage(mover) \
+		and not hostile(int(o.team), CREW)
+
+
+## The bystander standing on `v` whom `mover` would swap with, else {}.
+func _swap_at(mover: Dictionary, v: Vector3i) -> Dictionary:
+	for o in units:
+		if o.pos == v and _swaps_with(mover, o):
+			return o
+	return {}
 
 
 ## Every square the active unit could still end on this turn by also spending its Action on a Run
@@ -3024,7 +3074,7 @@ func run_options() -> Dictionary:
 		return {}
 	var budget: int = turn.squares_available() + turn.run_squares()   # another MOVE; Skate Foot +3 (p.366)
 	var opts: Dictionary = _with_locks(func(): return nav.reachable(cur.pos, budget, _blocking(cur)))
-	for v in occupied(cur):
+	for v in _no_stop(cur):
 		opts.erase(v)
 	return opts
 
@@ -3038,7 +3088,7 @@ func _can_run() -> bool:
 ## [] unless move_to(dest, allow_run) would take it there (a Run only with `allow_run`).
 func move_preview(dest: Vector3i, allow_run := true) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
-	if state != "playing" or cur.is_empty() or turn == null or occupied(cur).has(dest) or dest == cur.pos:
+	if state != "playing" or cur.is_empty() or turn == null or _no_stop(cur).has(dest) or dest == cur.pos:
 		return out
 	var reach: int = turn.squares_available() + (turn.run_squares() if allow_run and _can_run() else 0)
 	var p: Array[Vector3i] = _hazard_path(dest, reach)
@@ -3057,7 +3107,7 @@ func move_preview(dest: Vector3i, allow_run := true) -> Array[Vector3i]:
 func _blocking(u: Dictionary) -> Dictionary:
 	var occ := {}
 	for o in units:
-		if o != u and not o.c.dead and not allied(int(o.team), int(u.team)):
+		if o != u and not o.c.dead and not allied(int(o.team), int(u.team)) and not _swaps_with(u, o):
 			occ[o.pos] = true
 	return occ
 
@@ -3066,7 +3116,7 @@ func _blocking(u: Dictionary) -> Dictionary:
 ## spend the Action on Run (p127/p169: "Take an additional Move Action"), which in the book
 ## requires a Move Action already taken this turn: the first leg uses it, then Run covers the rest.
 func move_to(dest: Vector3i, allow_run := false) -> bool:
-	if occupied(cur).has(dest):
+	if _no_stop(cur).has(dest):
 		return false
 	var reach: int = turn.squares_available() + (turn.run_squares() if allow_run and turn.action_available else 0)
 	var p: Array[Vector3i] = _hazard_path(dest, reach)
@@ -3088,10 +3138,21 @@ func move_to(dest: Vector3i, allow_run := false) -> bool:
 		return false
 	cur.c.touching = false   # HOUSE-RULE: walking lifts the Tactile Boost's hand off the surface (p.359)
 	var from: Vector3i = cur.pos
+	var swap := _swap_at(cur, dest)
 	cur.pos = dest
 	var full: Array = [from]
 	full.append_array(p)
 	events.append({"type": "move", "unit": cur.id, "path": full, "run": ran})
+	if not swap.is_empty():   # they trade squares: the bystander steps back to the mover's last free square
+		var back := from
+		var occ := occupied(swap)
+		for i in range(full.size() - 2, -1, -1):
+			if not occ.has(full[i]):
+				back = full[i]
+				break
+		swap.pos = back
+		events.append({"type": "move", "unit": swap.id, "path": [dest, back], "run": false})
+		say("%s squeezes past %s." % [cur.c.display_name, swap.c.display_name])
 	_drag(cur, full)   # whoever they hold comes along (p.177)
 	if not m.hazards.is_empty():   # what they walked into: flames, fumes, water (Hazards)
 		var mover := cur

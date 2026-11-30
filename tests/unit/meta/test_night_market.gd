@@ -106,11 +106,19 @@ func test_markets_come_and_go() -> void:
 	var first := JSON.stringify(c.market)
 	c.update_market()
 	assert_eq(JSON.stringify(c.market), first, "no day passed: the same market")
-	c.market.stock = {}   # nothing stock-limited: it stays until its last day
+	c.market.stock = {"weapon/assault_rifle": 999}   # more than ever sells: it stays until its last day
 	c.rest(int(c.market.closes) - c.day - 1)
 	assert_eq(int(c.market.opened), opened, "still the same market")
 	c.rest(1)
 	assert_true(int(c.market.opened) > opened, "a new one sets up on its last day")
+	# HOUSE-RULE (owner, playtest 2): a market with nothing the game sells restocks the next day
+	# instead of standing out its week.
+	c.market.stock = {}
+	var empty_from := int(c.market.opened)
+	c.update_market()
+	assert_eq(int(c.market.opened), empty_from, "the same day: it stays")
+	c.rest(1)
+	assert_true(int(c.market.opened) > empty_from, "the next day a new one sets up")
 
 
 ## HOUSE-RULE stock (house_rules.stock): rolled when the market opens, by list price, for what the
