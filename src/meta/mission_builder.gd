@@ -299,23 +299,23 @@ static func roll_payment(dice: Dice, base: int, force := "", goods: Callable = C
 	var out := {"type": type, "base": base, "eb": base}
 	match type:
 		"information":
-			out.eb = int(round(base * float(row.get("eb_share", 1.0))))
+			out.eb = Campaign.round_pay(base * float(row.get("eb_share", 1.0)))
 		"favour":
-			out.eb = int(round(base * float(row.get("eb_share", 1.0))))
+			out.eb = Campaign.round_pay(base * float(row.get("eb_share", 1.0)))
 			var kinds: Array = row.get("kinds", FAVOURS)
 			var kind := force.get_slice(":", 1) if force.contains(":") else ""
 			if not kind in kinds:
 				kind = String(kinds[dice.d(kinds.size()) - 1])
 			out["kind"] = kind
 			if kind == "market":
-				out["cap"] = int(round(base * float(row.get("market_cap_share", 0.5))))
+				out["cap"] = Campaign.round_pay(base * float(row.get("market_cap_share", 0.5)))
 		"goods":
 			var value := int(round(base * float(row.get("goods_share", 0.5))))
 			var pool: Array = goods.call(value) if goods.is_valid() else []
 			if pool.is_empty():
 				out.type = "eb"
 			else:
-				out.eb = int(round(base * float(row.get("eb_share", 1.0))))
+				out.eb = Campaign.round_pay(base * float(row.get("eb_share", 1.0)))
 				out["item"] = String(pool[dice.d(pool.size()) - 1])
 	return out
 

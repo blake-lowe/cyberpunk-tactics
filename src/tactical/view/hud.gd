@@ -1320,8 +1320,9 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 		_econ.add_child(_text(action_text(t), F_DISPLAY, 20, CYAN if act else Color(DIM, 0.6)))
 		var mv := t.squares_available()
 		var mvmax := maxi(1, c.stat("MOVE"))
-		_econ.add_child(_text("MOVE", F_DISPLAY, 20, CYAN if mv > 0 else Color(DIM, 0.6)))   # squares and metres: the move tooltip (owner: just MOVE + bar)
-		var mm := Meter.new(float(mv) / mvmax, mvmax, CYAN, STATUS_BAR_W, 11)
+		var jacked := enc.runs.has(enc.cur.id)   # playtest 2: in the NET the map's clicks pick nodes; walking needs a Jack Out first
+		_econ.add_child(_text(move_word(jacked), F_DISPLAY, 20, CYAN if mv > 0 and not jacked else Color(DIM, 0.6)))   # squares and metres: the move tooltip (owner: just MOVE + bar)
+		var mm := Meter.new(float(mv) / mvmax, mvmax, CYAN if not jacked else Color(DIM, 0.6), STATUS_BAR_W, 11)
 		mm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_econ.add_child(mm)
 		var exhausted := not act and mv == 0
@@ -1349,6 +1350,12 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 	if enc.state != "playing" and end_toast != "-":   # "-": the view's end banner says it (Greybox._finish_gig)
 		toast(end_toast if end_toast != "" else "GIG %s" % ("COMPLETE" if enc.state == "won" else ("ABANDONED" if enc.state == "fled" else "FAILED")), 1e9)
 	_layout.call_deferred()
+
+
+## The unit card's move label: MOVE, or, jacked in (the map's clicks go to the NET), what to do
+## to walk.
+static func move_word(jacked: bool) -> String:
+	return "JACK OUT TO MOVE" if jacked else "MOVE"
 
 
 ## The one-word close-quarters state for a unit card: GRAPPLED BY X, GRAPPLING X (HUMAN SHIELD),

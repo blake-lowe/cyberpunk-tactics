@@ -146,7 +146,7 @@ gesture.
 
 ```world locations.locations.university_district_6
 {
-	"name": "Carriage Street Books/Afterwords Café",
+	"name": "Carriage Street Books (Afterwords Café)",
 	"district": "university_district",
 	"number": 6,
 	"type": "shop",

@@ -68,6 +68,10 @@ static func kinds_at(lid: String) -> Array:
 ## (board, board, setpiece). Returns the campaign as it ends.
 func run_campaign(seed_value: int, gigs: int, plan: Array = []) -> Campaign:
 	var camp := Campaign.new_game(seed_value)
+	_ctx = "seed %d start" % seed_value
+	for c in camp.crew:   # HOUSE-RULE (playtest 2): no starter at cyberpsychosis risk
+		if c.psychosis_tier() > 0:
+			_fail("%s starts the campaign at EMP %d" % [c.display_name, c.raw_stat("EMP")], "start-emp")
 	var sps := setpiece_locations()
 	for n in gigs:
 		_ctx = "seed %d gig %d" % [seed_value, n + 1]
@@ -316,6 +320,15 @@ func _play_gig(camp: Campaign, idx: int) -> void:
 		_fail("a missed window paid its bonus", "window-paid")
 	if timed:
 		_count("windows", e.window_state)
+	if int(gig.get("pay", 0)) % 50 != 0 or int(rep.get("window_bonus", 0)) % 50 != 0:   # playtest 2: "1,763 eb"
+		_fail("pay %d / window bonus %d not a multiple of 50" % [int(gig.get("pay", 0)), int(rep.get("window_bonus", 0))], "pay-round")
+	var gone := {}   # playtest 2: nothing happens to a unit after it has left the map
+	for l in e.log:
+		var ls := String(l)
+		if ls.ends_with(" flees the scene."):
+			gone[ls.trim_suffix(" flees the scene.")] = true
+		elif ls.contains(" takes ") and ls.contains("from strained injuries") and gone.has(ls.get_slice(" takes ", 0)):
+			_fail("%s took strain damage after fleeing" % ls.get_slice(" takes ", 0), "fled-harm")
 	if not camp.active_gig.is_empty():
 		_fail("the gig is still active after it was settled")
 	for c in crew_before:

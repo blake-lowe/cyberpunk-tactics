@@ -338,6 +338,13 @@ static func rate(gig: Dictionary, mult := 1.0) -> int:
 	return maxi(step, roundi(v / step) * step)
 
 
+## An eb figure the fixers pay, rounded to the board's step (gigs.json pay_code.step, 50): a share
+## of a rate, a window's bonus, a favour's cap (playtest 2: "1,763 eb"). 0 stays 0.
+static func round_pay(v: float) -> int:
+	var step := maxi(1, int((RulesDB.gen("gigs.json").get("pay_code", {}) as Dictionary).get("step", 50)))
+	return 0 if v <= 0.0 else maxi(step, roundi(v / step) * step)
+
+
 ## The scene a gig is played as: its set piece's (SetPieces.scene_of), else its own.
 static func played_scene(gig: Dictionary) -> String:
 	var sp := String(gig.get("setpiece", ""))
@@ -434,7 +441,7 @@ static func shape(gig: Dictionary) -> void:
 	if ob in (dl.get("objectives", []) as Array) and b < float(dl.get("chance", 0.0)):
 		var rr: Dictionary = dl.get("rounds", {})
 		var n := int(rr.get(played_scene(gig), rr.get("default", 10))) + int(dl.get("per_security", 0)) * (clampi(int(gig.get("security", 1)), 1, 3) - 1)
-		gig["deadline"] = {"rounds": n, "bonus": int(round(int(gig.get("pay", 0)) * float(dl.get("bonus", 0.0))))}
+		gig["deadline"] = {"rounds": n, "bonus": round_pay(int(gig.get("pay", 0)) * float(dl.get("bonus", 0.0)))}
 
 
 ## The hour an offer's job happens (gigs.json hours): one of Single Player Mode's three times of

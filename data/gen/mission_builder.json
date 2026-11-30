@@ -129,15 +129,15 @@
 		"_doc": "The focus: Mission Items/MacGuffins, SPM p.73. The book rolls the category on 1d6 (1-2 Corporate/High Tech, 3 Moderate/Community, 4-5 Street/Combat Zone, 6 Nomad/Outskirts); here the place's zone sets it (zones), then the category's die picks an item among those the objective can play (a roll on one it can't is rolled again). `as`: how an item plays. data: the file a data theft pulls; object: the package a snatch carries; captive: the person a rescue walks out; mark: the person an assassination puts down; wreck: what a sabotage or a gang hit ruins; vehicle, site: nothing yet (no vehicle play, no follow-up gigs). label/short/marker are ours: the board and brief, the marker over it on the map, the debrief line.",
 		"plays": {"data": ["data"], "snatch": ["object"], "rescue": ["captive"], "assassinate": ["mark"], "sabotage": ["wreck"], "eliminate": ["object", "wreck"], "escort": ["captive"], "defend": ["object", "wreck"], "deliver": ["object"], "plant": ["data"], "distraction": ["object", "wreck", "site"]},
 		"debrief": {
-			"_why": "Our lines for the debrief, by objective: won, then not.",
+			"_why": "Our lines for the debrief, by objective: won, then not. Only what the gig's own objective did (playtest 2, owner approved): a gang hit never puts the focus item on the map, so its lines speak of the fight alone.",
 			"data": ["The {item_short} is out of the NET and with the client.", "The {item_short} stayed in their NET."],
 			"snatch": ["{The_item} went home with the crew.", "{The_item} stayed behind."],
 			"rescue": ["{The_item} walked out alive.", "{The_item} never made it out."],
 			"assassinate": ["{The_item} won't be a problem any more.", "{The_item} is still breathing."],
 			"sabotage": ["{The_item} is ruined along with the machine.", "{The_item} is untouched."],
-			"eliminate": ["Nobody is left to hold on to {the_item}.", "{The_item} is still theirs."],
+			"eliminate": ["Nobody of theirs is left standing.", "They still hold the place."],
 			"distraction": ["Their people were busy here while the client moved on {the_item}.", "The client's move on {the_item} went without cover."],
-			"plant": ["The plant beside {the_item} went in clean.", "Nothing got planted near {the_item}."],
+			"plant": ["The client's device is in their system, in with {the_item}.", "The client's device never got in with {the_item}."],
 			"deliver": ["{The_item} is where the client wanted it.", "{The_item} never reached the drop."],
 			"defend": ["{The_item} is still the client's.", "{The_item} fell to the attack."],
 			"escort": ["{The_item} made the rendezvous in one piece.", "{The_item} never made the rendezvous."]

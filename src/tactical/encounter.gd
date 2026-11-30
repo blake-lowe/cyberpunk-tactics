@@ -695,9 +695,12 @@ func end_turn() -> void:
 	# On fire (Hellhound p207, flamethrower p348): direct damage at the end of each Turn until an
 	# Action puts it out (put_out_fire, CPR core p.180). Spending the Action on anything else (a
 	# shot, a reload) doesn't: the old rule here did, so a burning shooter never burned.
-	if turn != null and not cur.is_empty() and not m.hazards.is_empty():
+	# Off the map this turn (fled the scene, Morale): nothing at the Turn's end happens to them
+	# (playtest 2: "Patrol 7 flees the scene." then "Patrol 7 takes 5 from strained injuries.").
+	var gone := not cur.is_empty() and bool(cur.get("fled", false))
+	if turn != null and not cur.is_empty() and not gone and not m.hazards.is_empty():
 		Hazards.end_of_turn(self, cur)   # ending the Turn in flames, a hot zone or fumes (p.180-181)
-	if turn != null and not cur.is_empty() and cur.c.burning > 0:
+	if turn != null and not cur.is_empty() and not gone and cur.c.burning > 0:
 		var b0: int = cur.c.wound_state()
 		cur.c.hp -= cur.c.burning
 		events.append({"type": "harm", "unit": cur.id, "damage": cur.c.burning, "source": "BURNING", "wound_before": b0, "wound_after": cur.c.wound_state()})
@@ -715,7 +718,7 @@ func end_turn() -> void:
 					cur.c.injuries.erase(inj)
 	if turn != null:
 		var before: int = cur.c.wound_state()
-		var dmg := turn.end()
+		var dmg := turn.end() if not gone else 0
 		if dmg > 0:
 			say("%s takes %d from strained injuries." % [cur.c.display_name, dmg])
 			events.append({"type": "harm", "unit": cur.id, "damage": dmg, "source": "STRAIN", "wound_before": before, "wound_after": cur.c.wound_state()})
@@ -3036,8 +3039,15 @@ func _no_stop(u: Dictionary) -> Dictionary:
 ## a crew member moves through a bystander's square, or swaps squares with them, as through an
 ## ally's; the bystander, likewise, through the crew's (_civilians_tick). Any bystander who can
 ## still move (calm or panicked, not one turned hostile); never a guard, a ward or the downed.
+## Likewise (playtest 2: crew standing on all seven rendezvous squares held an escort's client off
+## them), a ward swaps with a crew member who stands on the square the ward is headed for
+## (Objective.ward_goal).
 func _swaps_with(mover: Dictionary, o: Dictionary) -> bool:
-	return o != mover and bool(o.get("civ", false)) and not o.c.dead and o.c.can_act() \
+	if o == mover or o.c.dead:
+		return false
+	if is_hostage(mover) and int(o.team) == CREW and not is_hostage(o) and not o.get("civ", false):
+		return obj != null and obj.ward_goal().has(o.pos)
+	return bool(o.get("civ", false)) and o.c.can_act() \
 		and int(mover.team) == CREW and not mover.get("civ", false) and not is_hostage(mover) \
 		and not hostile(int(o.team), CREW)
 

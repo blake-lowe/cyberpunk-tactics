@@ -310,7 +310,7 @@ func _hire(body: VBoxContainer) -> void:
 	if camp.pitches.is_empty():
 		list.add_child(none("No word from your fixers this time."))
 	left.add_child(UiKit.scroller(list))
-	left.add_child(UiKit.body("Fixers you've worked for send word when the board turns over. An offer stands until it turns over again.", 13, Hud.DIM))
+	left.add_child(UiKit.body(hire_footer(camp), 13, Hud.DIM))
 	var col := UiKit.vbox(0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -521,3 +521,12 @@ func _market(body: VBoxContainer) -> void:
 	t.name = "Market"
 	t.bought.connect(refresh)
 	body.add_child(t)
+
+
+## The HIRE tab's footer: who sends word. Before the crew has worked for anyone (only the district's
+## fixers it starts with, Campaign.starting_contacts), it doesn't claim fixers they've worked for
+## (playtest 2: day 1 said so).
+static func hire_footer(camp: Campaign) -> String:
+	var known := Campaign.starting_contacts(camp.safehouse_district)
+	var who := "The fixers who work your district" if camp.contacts.all(func(f): return f in known) else "Fixers you know or have worked for"
+	return "%s send word when the board turns over. An offer stands until it turns over again." % who

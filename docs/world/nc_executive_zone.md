@@ -133,7 +133,7 @@ The enclave's members' club; outsiders who buy membership get a look at the esta
 
 ```world locations.locations.executive_zone_2
 {
-	"name": "Executive Zone Casino/Country Club",
+	"name": "Executive Zone Casino and Country Club",
 	"district": "executive_zone",
 	"number": 2,
 	"type": "casino",

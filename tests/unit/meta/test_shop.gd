@@ -136,7 +136,7 @@ func test_cart_helpers_and_market_stock_in_plain_words() -> void:
 	var fixer: Dictionary = Shop.entries(c).filter(func(e): return String(e.key) == "armor/kevlar")[0]
 	assert_eq(int(fixer.stock), -1, "the fixer's staples never run out")
 	c.market.stock = {"armor/flak": 0, "weapon/assault_rifle": 0}
-	assert_eq(Shop.market_note(c), "Night Market here · sold out")
+	assert_eq(Shop.market_note(c), "Night Market picked clean · moves on tomorrow · fixer's stock only", "the fixer still sells: not SOLD OUT (playtest 2)")
 	assert_false(Shop.entries(c).any(func(e): return String(e.key) == "armor/flak"), "at 0 the item is gone")
 	for e in Shop.entries(c):
 		assert_false(String(MarketTab.tooltip(e)).to_lower().contains("days left"), "no days left anywhere")

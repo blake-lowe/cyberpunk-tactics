@@ -48,7 +48,7 @@ func build_body(body: VBoxContainer) -> void:
 	if int(report.get("loot_eb", 0)) > 0:
 		_sum(sums, "FOUND ON BODIES", "+%s eb" % UiKit.money(int(report.loot_eb)), Hud.GOLD)
 	if int(report.get("fled", 0)) > 0 or int(report.get("hid", 0)) > 0:
-		_sum(sums, "FLED · HID", "%d · %d" % [int(report.get("fled", 0)), int(report.get("hid", 0))], Hud.TEXT)
+		_sum(sums, "ENEMIES WHO BROKE", broke_text(report), Hud.TEXT)   # playtest 2: "FLED · HID 8 · 0" didn't say whose
 	if String(report.get("focus_line", "")) != "":   # what became of the focus (SPM p.73)
 		tv.add_child(UiKit.body(String(report.focus_line), 16, Hud.TEXT if report.get("won", false) else Hud.DIM))
 	var twist := twist_line(report)
@@ -106,7 +106,8 @@ static func twist_line(rep: Dictionary) -> String:
 	if not t is Dictionary or (t as Dictionary).is_empty():
 		return ""
 	var note := String(t.get("note", ""))
-	var s := "%s, round %d" % [String(t.get("label", "")), int(t.get("round", 0))]
+	var r := int(t.get("round", 0))   # round 0: it was there before the crew went in (a Rigged Site)
+	var s := "%s, %s" % [String(t.get("label", "")), "round %d" % r if r > 0 else "from the start"]
 	if note != "":
 		s += ": " + note + "."
 	if String(t.get("text", "")) != "":
@@ -222,3 +223,13 @@ func _line(v: VBoxContainer, k: String, val: String, col: Color) -> void:
 	box.add_child(UiKit.label(k, 12, Hud.DIM))
 	box.add_child(UiKit.body(val, 15, col))
 	v.add_child(box)
+
+
+## The opposition Morale broke (Encounter.morale_counts): "8 FLED · 2 HID", a part left out at 0.
+static func broke_text(report: Dictionary) -> String:
+	var parts: Array[String] = []
+	if int(report.get("fled", 0)) > 0:
+		parts.append("%d FLED" % int(report.fled))
+	if int(report.get("hid", 0)) > 0:
+		parts.append("%d HID" % int(report.hid))
+	return " · ".join(parts)

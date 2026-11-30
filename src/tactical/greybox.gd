@@ -4350,8 +4350,7 @@ func _click_tool() -> void:
 			if hover.x >= 0:
 				r = enc.throw_grenade(hover, 0)
 		"stabilize":
-			if not t.is_empty():
-				r = enc.stabilize(t)
+			r = enc.stabilize(t) if stabilize_hint(enc, t) == "" else {"ok": false, "reason": stabilize_hint(enc, t)}
 		"grab":
 			r = enc.grapple(t) if not t.is_empty() else {"ok": false, "reason": "select an adjacent enemy"}
 		"break":
@@ -4488,11 +4487,22 @@ func _tool_hover() -> void:
 			var bp := enc.escape_preview(t)
 			hud.tip(("[code][font_size=44]%d%%[/font_size][/code]  to break the hold" % roundi(bp.chance * 100)) if bp.ok else "[color=#ff3b4f]%s[/color]" % String(bp.reason).capitalize(), mouse, "// BREAK HOLD", Hud.GREEN)
 		"stabilize":
-			if t.is_empty() or not enc.allied(t.team, enc.cur.team) or t.c.wound_state() != Combatant.Wound.MORTAL:
-				hud.tip("Pick a Mortally Wounded ally in reach", mouse, "// STABILIZE", Hud.GREEN)
+			var sh := stabilize_hint(enc, t)
+			if sh != "":   # playtest 2: odds showed over an ally 2 squares off, and the click did nothing
+				hud.tip(sh, mouse, "// STABILIZE", Hud.GREEN)
 				return
 			var pct3 := roundi(Check.chance_vs_dv(maxi(c.skill_base("first_aid"), c.skill_base("paramedic")) - c.action_penalty(), t.c.stabilization_dv()) * 100)
 			hud.tip("[code][font_size=44]%d%%[/font_size][/code] vs DV%d · TECH + First Aid" % [pct3, t.c.stabilization_dv()], mouse, "// STABILIZE", Hud.GREEN)
+
+
+## Why the STABILIZE tool can't be used on `t` from where the active unit stands, in the words the
+## hover and the toast use; "" when it can (then the hover shows the odds).
+static func stabilize_hint(e: Encounter, t: Dictionary) -> String:
+	if t.is_empty() or not e.allied(int(t.team), int(e.cur.team)) or t.c.dead or t.c.wound_state() != Combatant.Wound.MORTAL:
+		return "Pick a Mortally Wounded ally in reach"
+	if not e.can_reach_to_stabilize(e.cur, t):
+		return "Too far: get adjacent to stabilize them"
+	return ""
 
 
 func _jack_in() -> void:

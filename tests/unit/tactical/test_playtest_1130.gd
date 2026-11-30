@@ -220,3 +220,81 @@ func test_a_data_window_is_met_on_the_file_not_on_jacking_in() -> void:
 	assert_true(e.obj.near_done(), "at the File")
 	e._check_end()
 	assert_eq(e.window_state, "met", "reached the File inside the window: the bonus kept")
+
+
+# --- Minor fixes ------------------------------------------------------------------------------------
+
+const GREYBOX := preload("res://src/tactical/greybox.gd")
+
+
+func test_jacked_in_the_move_label_says_to_jack_out() -> void:
+	assert_eq(Hud.move_word(false), "MOVE")
+	assert_eq(Hud.move_word(true), "JACK OUT TO MOVE")
+
+
+func test_the_target_files_eye_dee_names_the_jobs_item() -> void:
+	var e := _job("data")
+	var o := e.objective
+	o["item"] = {"short": "fixer's notebook", "marker": "NOTEBOOK"}
+	var a: NetArchitecture = e.m.architectures[int(o.structure)]
+	var fn: Dictionary = a.nodes[int(o.node)]
+	assert_eq(String(NetDevices.file_info(e, fn).what), "the fixer's notebook")
+	for n in a.nodes_of_type("file"):
+		if int(n.id) != int(o.node):
+			assert_false(String(NetDevices.file_info(e, n).what).contains("notebook"), "a decoy File keeps its own")
+
+
+func test_stabilize_out_of_reach_says_get_adjacent() -> void:
+	var e := _job("eliminate", "gang_hideout")
+	var crew := _crew_units(e)
+	var me: Dictionary = e.cur
+	var mate: Dictionary = crew[1] if crew[0] == me else crew[0]
+	assert_eq(GREYBOX.stabilize_hint(e, mate), "Pick a Mortally Wounded ally in reach", "not dying")
+	mate.c.hp = -1
+	assert_eq(mate.c.wound_state(), Combatant.Wound.MORTAL)
+	mate.pos = me.pos + Vector3i(3, 0, 0)
+	assert_eq(GREYBOX.stabilize_hint(e, mate), "Too far: get adjacent to stabilize them")
+	mate.pos = me.pos + Vector3i(1, 0, 0)
+	assert_eq(GREYBOX.stabilize_hint(e, mate), "", "beside them: the odds")
+
+
+func test_rigged_site_round_zero_reads_from_the_start() -> void:
+	var rep := {"twist": {"label": "Rigged Site", "round": 0, "note": "extra defences nobody mentioned"}}
+	assert_true(DebriefScreen.twist_line(rep).begins_with("Rigged Site, from the start: "), DebriefScreen.twist_line(rep))
+	rep.twist.round = 3
+	assert_true(DebriefScreen.twist_line(rep).begins_with("Rigged Site, round 3"))
+
+
+func test_a_unit_that_fled_takes_no_end_of_turn_harm() -> void:
+	var e := _job("eliminate", "gang_hideout")
+	var g: Dictionary = e.opfor()[0]
+	g.c.injuries.append({"id": "broken_ribs", "name": "Broken Ribs", "fx": {"move_bleed": true}})
+	e.cur = g
+	e.turn = TurnState.begin(e.dice, g.c)
+	e.turn.squares_moved = 10
+	g["fled"] = true
+	g.c.dead = true
+	var hp: int = g.c.hp
+	e.end_turn()
+	assert_eq(g.c.hp, hp, "gone: no strain")
+	assert_false(e.log.any(func(l): return String(l).contains("strained injuries")))
+
+
+func test_an_escort_client_trades_squares_with_crew_on_the_rendezvous() -> void:
+	var e: Encounter = null
+	for s in [11, 12, 13, 14, 15, 21, 31]:
+		var c := _job("escort", "corp_office", s)
+		if String(c.objective.get("mode", "")) == "through":
+			e = c
+			break
+	assert_true(e != null, "a 'through' escort")
+	if e == null:
+		return
+	var cu: Dictionary = e.units[int(e.objective.client)]
+	var dest: Array = e.objective.dest
+	var mate: Dictionary = _crew_units(e).filter(func(u): return not e.is_hostage(u))[0]
+	mate.pos = dest[0]
+	assert_true(e._swaps_with(cu, mate), "a crew member on the rendezvous trades with the client")
+	assert_false(e._swaps_with(mate, cu), "not the other way round")
+	mate.pos = dest[0] + Vector3i(0, 0, 9)
+	assert_false(e._swaps_with(cu, mate), "off the rendezvous: no swap")

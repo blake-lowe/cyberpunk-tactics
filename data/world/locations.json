@@ -1939,7 +1939,7 @@
 			"cite": "NC2045 p.235"
 		},
 		"executive_zone_2": {
-			"name": "Executive Zone Casino/Country Club",
+			"name": "Executive Zone Casino and Country Club",
 			"district": "executive_zone",
 			"number": 2,
 			"type": "casino",
@@ -3957,7 +3957,7 @@
 			"cite": "NC2045 p.206"
 		},
 		"kabuki_19": {
-			"name": "Segotari HQ/EXCEL-1",
+			"name": "Segotari HQ (EXCEL-1)",
 			"district": "kabuki",
 			"number": 19,
 			"type": "corp_hq",
@@ -4076,7 +4076,7 @@
 			"cite": "NC2045 p.207"
 		},
 		"kabuki_22": {
-			"name": "Tyger Dojo/Tora-no-Ana",
+			"name": "Tyger Dojo (Tora-no-Ana)",
 			"district": "kabuki",
 			"number": 22,
 			"type": "school",
@@ -6899,7 +6899,7 @@
 			"cite": "NC2045 p.251"
 		},
 		"north_heywood_15": {
-			"name": "Perennial Heights/The Rupture",
+			"name": "Perennial Heights (The Rupture)",
 			"district": "north_heywood",
 			"number": 15,
 			"type": "venue",
@@ -13855,7 +13855,7 @@
 			"cite": "NC2045 p.108"
 		},
 		"university_district_6": {
-			"name": "Carriage Street Books/Afterwords Café",
+			"name": "Carriage Street Books (Afterwords Café)",
 			"district": "university_district",
 			"number": 6,
 			"type": "shop",
