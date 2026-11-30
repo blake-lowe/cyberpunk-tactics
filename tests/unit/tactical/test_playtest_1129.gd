@@ -32,7 +32,7 @@ func test_an_episode_is_said_called_out_and_its_attacks_attributed() -> void:
 	assert_true(e.turn.psychotic)
 	e.events.clear()
 	e._psychosis_note(u)
-	assert_true(e.log.any(func(l): return String(l).begins_with("%s loses it: a cyberpsychosis episode" % u.c.display_name)), "the log says who and what")
+	assert_true(e.log.any(func(l): return String(l).begins_with("%s has gone cyberpsycho" % u.c.display_name)), "the log says who and what")
 	assert_true(e.events.any(func(ev): return String(ev.type) == "psychosis" and bool(ev.on) and int(ev.unit) == int(u.id)), "the view's callout")
 	assert_eq(e.attacker_name(), "%s (cyberpsychosis)" % u.c.display_name, "their attacks name the episode")
 	var n := e.log.size()
