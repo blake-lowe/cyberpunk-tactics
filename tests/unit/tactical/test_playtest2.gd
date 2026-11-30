@@ -69,6 +69,9 @@ func test_a_delivery_is_not_near_done_until_it_is_left() -> void:
 	var o := e.objective
 	assert_true(int(o.carrier) >= 0, "the crew walks in carrying it")
 	assert_false(e.obj.near_done(), "carrying it in is not the job done")
+	Clocks.add_window(e, 8)
+	e._check_end()
+	assert_eq(e.window_state, "open", "a window taken on a delivery isn't met by walking in with the package")
 	o.delivered = true
 	assert_true(e.obj.near_done(), "left at the drop point: only the way out is left")
 	var s := _job("snatch")
