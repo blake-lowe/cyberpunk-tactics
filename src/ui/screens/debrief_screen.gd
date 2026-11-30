@@ -77,11 +77,26 @@ func build_body(body: VBoxContainer) -> void:
 		body.add_child(finds)
 	var bottom := UiKit.hbox(12)
 	body.add_child(bottom)
-	bottom.add_child(UiKit.body("These marks stay on the crew cards until the next gig.", 14, Hud.DIM, false))
+	var gone := to_hire(camp, report)
+	if gone:   # nobody left, and the eb to sign someone: CONTINUE goes to HIRE (owner request 2026-11-29)
+		bottom.add_child(UiKit.body(FixerScreen.WIPED_LINE, 16, Hud.RED, false))
+	else:
+		bottom.add_child(UiKit.body("These marks stay on the crew cards until the next gig.", 14, Hud.DIM, false))
 	bottom.add_child(UiKit.spacer())
-	var b := UiKit.button("CONTINUE  ›", UiKit.PRIMARY, func(): closed.emit(), true, 17)
+	var b := UiKit.button("HIRE  ›" if gone else "CONTINUE  ›", UiKit.PRIMARY, _go_hire if gone else func(): closed.emit(), true, 17)
 	b.custom_minimum_size = Vector2(220, 44)
 	bottom.add_child(b)
+
+
+func _go_hire() -> void:
+	navigate.emit("hire")
+
+
+## Does the debrief's CONTINUE go to the Fixer Network's HIRE tab? After a gig nobody came home
+## from while the campaign goes on (Campaign.wiped; a game over goes to its end screen instead).
+## Only after a gig's report (not the safehouse's reopened debrief).
+static func to_hire(c: Campaign, rep: Dictionary) -> bool:
+	return c != null and c.wiped() and rep.has("gig")
 
 
 ## The debrief's line for the twist that sprang ("" for none): "Heavies Called In, round 6: armed

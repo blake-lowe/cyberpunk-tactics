@@ -173,6 +173,8 @@ func _ready() -> void:
 		open_screen("debrief", 0, DemoState.report(camp, ob) if camp.has_meta("demo") else {"members": camp.debrief})
 	elif is_over():   # a finished campaign loads to its end (the save keeps `over`)
 		open_screen("over")
+	elif open == "" and not camp.has_meta("demo") and camp.wiped():   # nobody left: straight to HIRE
+		open_screen("hire")
 	elif open != "":
 		open_screen(open, crew_i)
 

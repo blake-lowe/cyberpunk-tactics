@@ -93,11 +93,15 @@ func _focus_job(body: VBoxContainer) -> void:
 
 # --- Jobs -----------------------------------------------------------------------------------
 
+## What HIRE and the debrief say when nobody on the crew is left and the campaign goes on.
+const WIPED_LINE := "The crew is gone. Sign someone new to keep going."
+
+
 ## Why the board can't be taken, and what to do: rest the wounded, or hire when nobody is left
 ## (playtest: after the whole crew flatlined it said "Rest in the Bunks first").
 static func unfit_note(c: Campaign) -> String:
 	if c.alive_crew().is_empty():
-		return "Nobody's left on the crew. Hire a new one first."
+		return "Nobody's left on the crew. Hire someone new on the HIRE tab."
 	return "Nobody on the crew is fit to work. Rest in the Bunks first."
 
 
@@ -283,6 +287,10 @@ static func short_faction(id: String) -> String:
 ## SIGN and PASS.
 func _hire(body: VBoxContainer) -> void:
 	pitch_sel = clampi(pitch_sel, 0, maxi(0, camp.pitches.size() - 1))
+	if camp.wiped():   # nobody left: say so, and open on the word the crew can afford (Campaign.ensure_hire)
+		body.add_child(UiKit.body(WIPED_LINE, 16, Hud.RED))
+		if camp.sign_block(pitch_sel) != "" and camp.cheapest_pitch() >= 0:
+			pitch_sel = camp.cheapest_pitch()
 	var w := get_viewport_rect().size.x if is_inside_tree() else 1280.0
 	var row := UiKit.hbox(12)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL

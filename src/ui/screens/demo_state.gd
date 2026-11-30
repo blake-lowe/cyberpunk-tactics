@@ -85,7 +85,22 @@ static func make() -> Campaign:
 	for l in report(c).leads:   # the sample debrief's leads, kept in storage
 		c.leads.append(l)
 	hire_inbox(c)
+	if "--wiped" in OS.get_cmdline_user_args():
+		wipe(c)
 	return c
+
+
+## --wiped (review shots of the post-wipe hire flow): nobody on the crew came home, and the eb is a
+## little over the cheapest word a contact could send, so the guaranteed pitch is the one in reach
+## (Campaign.ensure_hire). The debrief (DemoState.report) lists them all dead.
+static func wipe(c: Campaign) -> void:
+	c.set_meta("wiped_crew", c.crew.duplicate())
+	for m in c.crew:
+		m.dead = true
+		c.fallen.append({"name": m.display_name, "role": m.role, "day": c.day, "gig": "Wetwork: Biotechnica Plaza"})
+	c.crew = c.alive_crew()
+	c.eb = Hiring.least_cost(c.contacts) + 120
+	c.refresh_pitches()
 
 
 ## HIRE: three fixers' word in the inbox, from a street fixer to a top one (contacts the crew made
@@ -131,16 +146,17 @@ static func hire_inbox(c: Campaign) -> void:
 ## base --screen=debrief --objective=<id>): the sample gig plays that objective instead, its first
 ## Mission Types row and a focus item fitting it, so its debrief line shows.
 static func report(c: Campaign, objective := "") -> Dictionary:
-	var a: Combatant = c.crew[0]
-	var b: Combatant = c.crew[1]
+	var crew: Array = c.get_meta("wiped_crew", c.crew)
+	var a: Combatant = crew[0]
+	var b: Combatant = crew[1]
 	var members: Array[Dictionary] = []
 	members.append({"name": a.display_name, "role": a.role, "look_seed": a.look_seed, "dead": false, "ip": 30, "reputation": 3,
 		"injuries": ["Broken Arm"], "wound": Campaign.WOUND_NAMES[a.wound_state()], "hp": a.hp, "max_hp": a.max_hp(),
 		"kit": ["Flashbang"], "addicted": [], "episode": false, "humanity_lost": 0})
 	members.append({"name": b.display_name, "role": b.role, "look_seed": b.look_seed, "dead": false, "ip": 30, "reputation": 0,
 		"injuries": [], "wound": "Unhurt", "hp": b.max_hp(), "max_hp": b.max_hp(), "kit": [], "addicted": ["Synthcoke"], "episode": false, "humanity_lost": 2})
-	members.append({"name": c.crew[2].display_name, "role": c.crew[2].role, "look_seed": 2, "dead": false, "ip": 30, "reputation": 0,
-		"injuries": ["Concussion"], "wound": Campaign.WOUND_NAMES[c.crew[2].wound_state()], "hp": c.crew[2].hp, "max_hp": c.crew[2].max_hp(),
+	members.append({"name": crew[2].display_name, "role": crew[2].role, "look_seed": 2, "dead": false, "ip": 30, "reputation": 0,
+		"injuries": ["Concussion"], "wound": Campaign.WOUND_NAMES[crew[2].wound_state()], "hp": crew[2].hp, "max_hp": crew[2].max_hp(),
 		"kit": [], "addicted": [], "episode": false, "humanity_lost": 0})
 	members.append({"name": "Wraith", "role": "solo", "look_seed": 9, "dead": true, "ip": 0, "reputation": 0, "injuries": [], "wound": "Dead",
 		"hp": 0, "max_hp": 40, "kit": ["Smoke Grenade"], "lost": ["Assault Rifle", "Heavy Pistol", "Light Armorjack", "Wolvers", "Smoke Grenade"],
@@ -165,6 +181,15 @@ static func report(c: Campaign, objective := "") -> Dictionary:
 		{"label": "bottle of Synthcoke", "text": "bottle of Synthcoke: Synthcoke x3", "kind": "item", "by": a.display_name, "from": "Guard 4", "keys": ["drugs/synthcoke"]},
 		{"label": "heist plans chip", "text": "heist plans chip", "kind": "lead", "by": b.display_name, "from": "Lieutenant 1", "keys": []},
 		{"label": "Night Market invite", "text": "Night Market invite", "kind": "lead", "by": a.display_name, "from": "Guard 1", "keys": []}]
+	if c.has_meta("wiped_crew"):   # --wiped: nobody came home
+		for m in members:
+			m["dead"] = true
+			m["wound"] = "Dead"
+			m["hp"] = 0
+			m["ip"] = 0
+		return {"won": false, "gig": gig, "pay": 0, "ip": 0, "payment": gig.payment, "paid_extra": "", "focus_line": MissionBuilder.debrief_line(gig, false),
+			"client": MissionBuilder.client_text(gig), "reputation": {}, "dead": members.map(func(m): return String(m.name)), "hurt": [], "episodes": [],
+			"kit_used": [], "addicted": [], "members": members}
 	return {"won": true, "gig": gig, "pay": 1500, "ip": 30, "payment": gig.payment, "paid_extra": MissionBuilder.payment_extra(gig.payment),
 		"focus_line": MissionBuilder.debrief_line(gig, true), "client": MissionBuilder.client_text(gig),
 		"twist": {"id": "target_fights_back", "row": 77, "label": "Mark Hits Back", "note": "the target is far tougher than briefed",

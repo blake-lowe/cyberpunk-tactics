@@ -1178,21 +1178,29 @@ func missing_role(gig: Dictionary) -> String:
 
 
 ## Is the campaign over? Once nobody on the crew is left alive and no new crew can be had: no pitch
-## open now is affordable, and either no fixer will send word again (no contacts) or the eb is short
-## of the cheapest pitch any contact could send (Hiring.least_cost). Nothing else brings in money
-## without a crew (gear isn't sold back). Marks `over` (and logs it) the first time; true after.
-## Owner approved 2026-11-29 (playtest: a wiped crew with 0 eb sat in a safehouse it couldn't leave).
+## open now is affordable, and the eb is short of the cheapest pitch any contact could send
+## (Hiring.least_cost), or no fixer will send word at all (no contacts). With the eb for it, a wiped
+## crew always has word of someone it can sign (ensure_hire), so there is no waiting for it. Nothing
+## else brings in money without a crew (gear isn't sold back). Marks `over` (and logs it) the first
+## time; true after. Owner approved 2026-11-29 (playtest: a wiped crew with 0 eb sat in a safehouse
+## it couldn't leave).
 func check_over() -> bool:
 	if not over.is_empty():
 		return true
 	if not alive_crew().is_empty() or cheapest_pitch() >= 0:
 		return false
 	var least := Hiring.least_cost(contacts)
-	if least >= 0 and eb >= least and crew.size() < CREW_MAX:
-		return false   # rest a day: word comes when the board turns over
+	if least >= 0 and eb >= least:
+		return false   # only if the player passed on the word: the next turnover sends more (ensure_hire)
 	over = {"day": day, "gigs": gigs_done, "reason": "wiped"}
 	say("Nobody's left on the crew and there's no money to hire another. The campaign is over.")
 	return true
+
+
+## Nobody on the crew is left alive and the campaign goes on: the safehouse sends the player to the
+## HIRE tab (BaseView) and the debrief says why.
+func wiped() -> bool:
+	return over.is_empty() and alive_crew().is_empty()
 
 
 ## Those of the crew who go on `gig`: everyone alive who can act, or the ones a dev gig names.
@@ -1776,6 +1784,34 @@ func refresh_pitches(count := -1) -> void:
 		var got := Hiring.pitch(d, fx, names_taken(), 10 + recruits.size() + turnover * 3, turnover)
 		recruits.append(got[0])
 		pitches.append(got[1])
+	ensure_hire()
+
+
+## A crew with nobody left alive but the eb for the cheapest pitch any contact could send always
+## has word of someone it can sign (owner request 2026-11-29: after a wipe the player hires, they
+## don't rest blind for luckier word). When no open pitch is affordable, the contact with the
+## cheapest word (Hiring.cheapest_fixer) sends one at their tier's lowest Reputation, priced at
+## exactly Hiring.least_cost; it takes the place of that contact's own pitch this turnover, if they
+## sent one (a contact pitches once a turnover). Rolled on dice of its own, so no other pitch, the
+## board or a gig shifts. Called with every turnover's pitches (refresh_pitches) and on load.
+func ensure_hire() -> void:
+	if not alive_crew().is_empty() or crew.size() >= CREW_MAX or cheapest_pitch() >= 0:
+		return
+	var fid := Hiring.cheapest_fixer(contacts)
+	if fid == "" or eb < Hiring.least_cost([fid]):
+		return
+	var at := -1
+	for i in pitches.size():
+		if String(pitches[i].get("fixer_id", "")) == fid:
+			at = i
+	if at >= 0:
+		recruits.remove_at(at)
+		pitches.remove_at(at)
+	var hs := hash([seed_value, turnover, "pitches", "wiped"])
+	var d := Dice.new(hs if hs != 0 else 1)
+	var got := Hiring.pitch(d, World.fixer(fid), names_taken(), 10 + recruits.size() + turnover * 3, turnover, true)
+	recruits.append(got[0])
+	pitches.append(got[1])
 
 
 ## The handles and real names of the crew and the recruits, so a new recruit repeats none.
@@ -2797,6 +2833,7 @@ static func from_dict(raw: Dictionary) -> Campaign:
 	if bool(d.get("refill_board", false)):   # v14 dropped its generic offers: canon ones take their places
 		c._fill_board(RulesDB.gen("gigs.json"), {})
 		c.foresee()
+	c.ensure_hire()   # a wiped crew with the eb for it has word of someone it can sign
 	c.check_over()   # v26: a save from before the game-over screen, its crew all gone and no way to hire
 	return c
 

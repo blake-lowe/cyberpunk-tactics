@@ -45,6 +45,22 @@ func _process(delta: float) -> void:
 
 ## Body-text size for a size written for the old terminal face (VT323 ran ~15% smaller), never
 ## below 15 logical px (22 screen px at 1080p).
+## The colour of the chromatic ghost behind display text (the turn banner, callouts over units,
+## the toast): a MAGENTA copy 2-3 px to the right, `a` its alpha. Text whose own colour is near
+## that ghost's hue (RED, MAGENTA, pinks) gets a dark ghost instead: a same-hue copy 2 px over
+## merges into each glyph and reads as doubled, smeared lettering (playtest 2026-11-29: the red
+## cyberpsychosis and alarm banners and callouts).
+static func ghost(col: Color, a: float, split := MAGENTA) -> Color:
+	var dh := absf(col.h - split.h)
+	if col.s > 0.35 and minf(dh, 1.0 - dh) < 0.07:
+		return Color(GHOST_DARK, a)
+	return Color(split, a)
+
+
+## The ghost behind text too close in hue to MAGENTA's split (ghost).
+const GHOST_DARK := Color(0.0, 0.0, 0.0)
+
+
 static func ts(s: int) -> int:
 	return maxi(15, roundi(s * 0.85))
 
@@ -2099,6 +2115,7 @@ func turn_banner(text: String, col: Color) -> void:
 		_banner_tw.kill()
 	_turn_banner.text = text
 	_turn_banner.add_theme_color_override("font_color", col)
+	_turn_banner.add_theme_color_override("font_shadow_color", ghost(col, 0.7))
 	_turn_banner.reset_size()
 	var w := _turn_banner.get_minimum_size().x
 	var y := 100.0   # just under the turn-order strip (its size isn't settled yet on a new turn)
