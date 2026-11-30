@@ -1399,7 +1399,7 @@ func round_tab(enc: Encounter) -> void:
 	if step != "":
 		_round_line(step, F_TERM, Hud.ts(15), Color(TEXT, 0.85))
 	for sl in shape_lines(enc):   # the job's shape (Campaign.shape): its window
-		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") or sl.contains("ESCAPES") else GOLD)
+		_round_line(sl, F_TERM, Hud.ts(15), RED if sl.contains("MISSED") or sl.contains("ESCAPES") or sl.contains("LOST") or sl.begins_with("THEY OUTNUMBER") else GOLD)
 	var al := alert_lines(enc)
 	_round_line(al[0], F_DISPLAY, 20, RED if al[0] != "UNDETECTED" else CYAN)
 	for i in range(1, al.size()):
@@ -1435,7 +1435,7 @@ static func shape_lines(enc: Encounter) -> Array[String]:
 	var out: Array[String] = []
 	var own := enc.obj.shape_line() if enc.obj != null else ""   # the job's own (a mark on the run: TARGET ESCAPES IN 3)
 	if own != "":
-		out.append(own)
+		out.append_array(own.split("\n"))
 	match enc.window_state:
 		"open":
 			var c := Clocks.get_clock(enc, "window")

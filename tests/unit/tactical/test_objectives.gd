@@ -119,26 +119,28 @@ func test_the_mark_is_shown_where_the_crew_last_knew_them() -> void:
 	assert_true(bool(e.obj.marks(true)[0].get("extract", false)), "down: the marker moves to the extraction zone")
 
 
-func test_elimination_points_at_the_last_known_hostile_when_none_is_in_sight() -> void:
+## Playtest 2 (owner approved): every hostile left out of sight is marked where the crew last saw
+## them; the never-seen by the building the fixer's intel posted them in.
+func test_elimination_marks_the_last_known_hostiles() -> void:
 	var e := _job("eliminate", "gang_hideout")
 	var left := e.opfor()
 	assert_false(left.is_empty())
 	e.vision.visible.clear()
 	e.objective.erase("seen")
-	assert_true(e.obj.marks(true).is_empty(), "never seen: no intel, no marker")
+	var mk: Array = e.obj.marks(true)
+	assert_false(mk.is_empty(), "never seen: the intel's buildings")
+	assert_true(mk.all(func(m): return String(m.label).begins_with("★ INTEL · ") and String(m.label).ends_with("UNSEEN")), str(mk))
 	var g: Dictionary = left[0]
 	e.vision.visible[g.pos] = true
 	e.obj.before_check()
-	assert_true(e.obj.marks(true).is_empty(), "a hostile in sight is its own marker")
+	assert_false(e.obj.marks(true).any(func(m): return m.cell == g.pos), "a hostile in sight is its own marker")
 	var seen_at: Vector3i = g.pos
 	e.vision.visible.clear()
-	var mk: Array = e.obj.marks(true)
-	assert_eq(mk.size(), 1, "out of sight: an arrow to where they were")
-	if mk.is_empty():
-		return
-	assert_eq(mk[0].cell, seen_at)
-	assert_true(String(mk[0].label).begins_with("★ HOSTILE · %d LEFT" % left.size()), String(mk[0].label))
+	mk = e.obj.marks(true)
+	assert_true(mk.any(func(m): return m.cell == seen_at and String(m.label).begins_with("★ LAST SEEN")), "out of sight: marked where they were (%s)" % [mk])
+	assert_true(e.obj.shape_line().contains("LAST SEEN"), e.obj.shape_line())
 	assert_eq(e.obj.marks(false).size(), 1, "fog off: the nearest hostile")
+	assert_true(String(e.obj.marks(false)[0].label).begins_with("★ HOSTILE · %d LEFT" % left.size()))
 
 
 func test_gang_hit_names_the_gang() -> void:

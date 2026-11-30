@@ -171,12 +171,62 @@ func next_wave_in() -> int:
 
 ## The attackers hold the room: more of them who can fight stand in it than the crew who can act
 ## (a ward, an escort's client, doesn't count). HOUSE-RULE: numbers in the room decide it.
+## HOUSE-RULE (owner approved, playtest 2: a hold lost to a room full of knife-mooks whose every hit
+## did 0 through SP 11): only attackers who can hurt the crew count (threat()).
 func theirs() -> bool:
+	return _them_in_room() > 0 and _them_in_room() > _crew_in_room()
+
+
+func _them_in_room() -> int:
 	var zone: Array = o.zone
-	var them := e.opfor().filter(func(u): return zone.has(u.pos)).size()
-	if them == 0:
+	var crew := _crew_targets()
+	return e.opfor().filter(func(u): return zone.has(u.pos) and threat(u, crew)).size()
+
+
+func _crew_in_room() -> int:
+	var zone: Array = o.zone
+	return e.units.filter(func(u): return int(u.team) == Encounter.CREW and not e.is_hostage(u) and u.c.can_act() and zone.has(u.pos)).size()
+
+
+## The crew an attacker would have to hurt: everyone on it still up (wards aside).
+func _crew_targets() -> Array:
+	return e.units.filter(func(u): return int(u.team) == Encounter.CREW and not e.is_hostage(u) and not u.c.dead)
+
+
+## Whether attacker `u` can hurt the crew: it can act, and one of its attacks can get damage through
+## the body armour of at least one of `crew` with its best roll (Attack.best_through: every die a 6,
+## armour halved by melee), or it carries a grenade that does damage. The reading chosen: "can it
+## fight you at all", a real ceiling, not the odds (a lucky mook still counts), and the body
+## location, where every unaimed hit lands (p170). A crew all in SP 11 is out of reach of a light
+## melee weapon (1d6 against SP 6) or bare fists of BODY 4 and under (1d6 against SP 11), not of a
+## pistol or a 2d6 blade.
+func threat(u: Dictionary, crew: Array = []) -> bool:
+	if not u.c.can_act():
 		return false
-	return them > e.units.filter(func(u): return int(u.team) == Encounter.CREW and not e.is_hostage(u) and u.c.can_act() and zone.has(u.pos)).size()
+	if crew.is_empty():
+		crew = _crew_targets()
+	if crew.is_empty():
+		return true
+	var ws: Array = u.c.weapons.duplicate()
+	ws.append(Weapon.brawling(u.c))
+	if u.c.skill_level("martial_arts") > 0:
+		ws.append(Weapon.martial_arts(u.c))
+	for t in crew:
+		for w in ws:
+			if Attack.best_through(u.c, w, t.c) > 0:
+				return true
+	for i in u.c.kit.size():
+		var key: String = u.c.kit[i]
+		if key != "" and not u.c.kit_spent[i] and Items.use(key) == "grenade" and not bool(Items.fx(key).get("no_damage", false)):
+			return true
+	return false
+
+
+## Round ends left before the room is lost while it's theirs (lost_rounds running), else -1.
+func lost_in() -> int:
+	if not theirs():
+		return -1
+	return maxi(1, int(cfg.get("lost_rounds", 2)) - int(o.held))
 
 
 func asset_hp() -> int:
@@ -269,9 +319,27 @@ func hud_text() -> String:
 		lines.append(("HOLD %d MORE ROUND%s" % [left, "" if left == 1 else "S"]) if left > 0 else "LAST ROUND: HOLD ON")
 		if nw > 0:
 			lines.append("NEXT WAVE IN %d" % nw)
+	lines.append(rule_text())
 	if theirs():
 		lines.append("THEY'RE IN THE %s" % _room_text())
 	return "\n".join(lines)
+
+
+## The loss rule in plain words, for the round tab.
+func rule_text() -> String:
+	return "DON'T LET THEM OUTNUMBER YOU IN THE %s" % _room_text()
+
+
+## The round tab's own lines: the loss rule, and while they outnumber the crew in the room, how
+## many round ends are left ("ROOM LOST IN 2"; "ROOM LOST AT ROUND END" on the last).
+func shape_line() -> String:
+	if e.state != "playing" or done():
+		return ""
+	var n := lost_in()
+	if n < 0:
+		return rule_text()
+	var what := _room_text()
+	return "THEY OUTNUMBER YOU IN THE %s\n%s LOST %s" % [what, what, "AT ROUND END" if n <= 1 else "IN %d" % n]
 
 
 func order() -> String:

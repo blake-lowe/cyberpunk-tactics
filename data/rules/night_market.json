@@ -20,7 +20,7 @@
 	},
 	"house_rules": {
 		"max_days": 7,
-		"max_days_doc": "HOUSE-RULE: the book gives no schedule (p337: markets pop up without warning, for a few hours or regularly at a site). One market is up at a time; it packs up once its stock has all sold (or been bought), and after 7 days at most, then the next one is rolled.",
+		"max_days_doc": "HOUSE-RULE: the book gives no schedule (p337: markets pop up without warning, for a few hours or regularly at a site). One market is up at a time; it packs up once its stock has all sold (or been bought), or the day after it opens when it has nothing the game sells (owner, playtest 2), and after 7 days at most, then the next one is rolled.",
 		"stock": [
 			{"cost_max": 100, "n": 2, "d": 6},
 			{"cost_max": 500, "n": 1, "d": 6},

@@ -79,9 +79,23 @@ func check_end() -> String:
 	return _cleared() if target_level() < 0 else ""
 
 
-## A crew Netrunner is in the target building's NET (the download is the job's last step).
+## A crew Netrunner has reached the target File (or pulled it): the job's main part (playtest 2,
+## owner approved: jacking in used to close the window "done" before a single Firewall was
+## broken, and the detection clock logged the objective taken with the File three levels down).
 func near_done() -> bool:
-	return done() or jacked_in()
+	return done() or at_file()
+
+
+## A crew Netrunner stands on the target File's node in the NET.
+func at_file() -> bool:
+	var a: Variant = e.m.architectures.get(int(o.get("structure", -1)))
+	if a == null or int(o.get("node", -1)) < 0:
+		return false
+	for uid in e.runs:
+		var r: NetRun = e.runs[uid]
+		if int(e.units[uid].team) == Encounter.CREW and r.arch == a and r.current == int(o.node):
+			return true
+	return false
 
 
 ## Someone on the crew is in the target building's NET.

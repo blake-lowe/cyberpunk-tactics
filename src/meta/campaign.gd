@@ -120,8 +120,8 @@ static func new_game(p_seed: int) -> Campaign:
 	c.seed_value = p_seed
 	c.dice = Dice.new(p_seed)
 	c.eb = int(ECON.start_eb)
-	c.crew.append(Recruit.generate(c.dice, "solo", "edgerunner", "", [], 0))
-	c.crew.append(Recruit.generate(c.dice, "netrunner", "edgerunner", "", c.names_taken(), 1))
+	c.crew.append(c._starting_member("solo", 0))
+	c.crew.append(c._starting_member("netrunner", 1))
 	for i in c.crew.size():
 		c.crew[i].look_seed = i
 	c.roll_lifepaths()
@@ -132,6 +132,27 @@ static func new_game(p_seed: int) -> Campaign:
 	c.refresh_board()
 	c.say("Day 1. %s and %s are looking for work." % [c.crew[0].display_name, c.crew[1].display_name])
 	return c
+
+
+## HOUSE-RULE: a new game's crew never starts at EMP 2 or lower (psychosis_tier() > 0, the episode
+## risk of Combatant.EPISODE_CHANCE): a starting crew has no Medtech for therapy, so a starter at risk
+## was a trap from gig 1. One at risk is rolled again (whole, on the Role's tables) from a sub-seed of
+## the campaign seed, so the campaign's own dice run exactly as they would have. Fixers' recruits keep
+## the book's spread and their risk tag. MAX_CREW_REROLLS caps it; past that, Humanity is raised to 30.
+const MAX_CREW_REROLLS := 40
+
+
+func _starting_member(role: String, look: int) -> Combatant:
+	var m := Recruit.generate(dice, role, "edgerunner", "", names_taken(), look)
+	var tries := 0
+	while m.psychosis_tier() > 0 and tries < MAX_CREW_REROLLS:
+		tries += 1
+		var hs := hash([seed_value, role, look, tries, "starting_crew"])
+		m = Recruit.generate(Dice.new(hs if hs != 0 else 1), role, "edgerunner", "", names_taken(), look)
+	if m.psychosis_tier() > 0:
+		m.max_humanity = maxi(m.max_humanity, 30)
+		m.humanity = maxi(m.humanity, 30)
+	return m
 
 
 ## Add a log line. The same line again merges into the last one with a count ("Bought Flashbang ×2").
@@ -1972,7 +1993,7 @@ func update_market() -> void:
 		while last < day:
 			last += 1
 			NightMarket.sell_off(dice, market)
-			if last >= int(market.get("closes", 0)) or NightMarket.sold_out(market):
+			if last >= int(market.get("closes", 0)) or NightMarket.spent(market):
 				market = {}
 				break
 		if not market.is_empty():
