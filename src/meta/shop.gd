@@ -172,7 +172,7 @@ static func market_note(camp: Campaign) -> String:
 	if NightMarket.staples().is_empty():
 		return "Night Market here · sold out"
 	var why := "picked clean" if NightMarket.sold_out(camp.market) else "nothing we can use"
-	return "Night Market %s · moves on tomorrow · fixer's stock only" % why
+	return "Night Market here · %s · moves on tomorrow" % why
 
 
 ## A market item's badge: "3 IN STOCK".

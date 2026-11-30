@@ -86,6 +86,7 @@ func marks(fog: bool) -> Array:
 	var intel := {}          # group key → index in groups
 	for u in left:
 		if _in_sight(u):
+			_sighted(u)   # keep the fix fresh between the end checks (Objective.before_check)
 			continue
 		var at := _sighted(u)
 		if at.x >= 0:

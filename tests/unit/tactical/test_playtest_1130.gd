@@ -79,7 +79,7 @@ func test_defend_counts_only_attackers_who_can_hurt_the_crew() -> void:
 func test_defend_states_its_rule_and_counts_down() -> void:
 	var e := _job("defend")
 	var o := e.objective
-	assert_eq(e.obj.shape_line(), "DON'T LET THEM OUTNUMBER YOU IN THE %s" % e.obj._room_text(), "the rule, plainly, from the start")
+	assert_eq(e.obj.shape_line(), "DON'T LET THEM OUTNUMBER YOU IN THE ROOM", "the rule, plainly, from the start")
 	assert_true(e.obj.hud_text().contains("DON'T LET THEM OUTNUMBER YOU"))
 	_to_round(e, 2)
 	var a: Dictionary = e.opfor()[0]
@@ -90,12 +90,12 @@ func test_defend_states_its_rule_and_counts_down() -> void:
 	assert_true(e.obj.theirs())
 	assert_eq(e.obj.lost_in(), 2)
 	var lines := Hud.shape_lines(e)
-	assert_true(lines.has("%s LOST IN 2" % e.obj._room_text()), str(lines))
-	assert_true(lines.any(func(l): return String(l).begins_with("THEY OUTNUMBER YOU")), str(lines))
+	assert_true(lines.has("ROOM LOST IN 2"), str(lines))
+	assert_true(lines.has("THEY OUTNUMBER YOU"), str(lines))
 	_to_round(e, 3)
 	assert_eq(e.state, "playing")
 	assert_eq(e.obj.lost_in(), 1)
-	assert_true(Hud.shape_lines(e).has("%s LOST AT ROUND END" % e.obj._room_text()), str(Hud.shape_lines(e)))
+	assert_true(Hud.shape_lines(e).has("ROOM LOST AT ROUND END"), str(Hud.shape_lines(e)))
 	_to_round(e, 4)
 	assert_eq(e.state, "lost", "lost when the countdown runs out")
 	assert_eq(e.obj.shape_line(), "", "nothing to count down once it's over")
@@ -298,3 +298,48 @@ func test_an_escort_client_trades_squares_with_crew_on_the_rendezvous() -> void:
 	assert_false(e._swaps_with(mate, cu), "not the other way round")
 	mate.pos = dest[0] + Vector3i(0, 0, 9)
 	assert_false(e._swaps_with(cu, mate), "off the rendezvous: no swap")
+
+
+## The playtest's deadlock (seed 303, gig 1: the Manhunt at the No-Tell Motel): a panicked
+## bystander on the square inside the motel's only door (15,31), wanting out through the door a
+## crew member stood on (16,31). Now the crew member can step in past them, and they get out past
+## the crew member.
+func test_the_motel_door_deadlock_resolves() -> void:
+	var c := Campaign.new_game(303)
+	var idx := -1
+	for i in c.board.size():
+		if String(c.board[i].get("title", "")).begins_with("Manhunt"):
+			idx = i
+	assert_true(idx >= 0, "seed 303's day 1 board still has the Manhunt")
+	if idx < 0:
+		return
+	c.accept(idx)
+	var e := GigSetup.for_campaign(c).enc
+	e.next_turn()
+	var z := e.m.street
+	var door := Vector3i(16, 31, z)
+	var inside := Vector3i(15, 31, z)
+	assert_eq(e.m.t(z, door.x, door.y), TacMap.T.DOOR, "the motel's door")
+	var civ: Dictionary = {}
+	for u in e.units:
+		if u.get("civ", false) and not u.c.dead:
+			civ = u
+			break
+	assert_false(civ.is_empty(), "a bystander")
+	civ.pos = inside
+	civ.panic = true
+	civ["scatter"] = "flee"
+	var me: Dictionary = e.cur
+	me.pos = door
+	assert_true(e.move_options().has(Vector3i(14, 31, z)), "the crew member can step in past them")
+	e._civilians_tick()
+	assert_true(bool(civ.get("fled", false)), "the bystander gets out past the crew member at the door (%s)" % [civ.pos])
+	assert_eq(me.pos, door, "and the crew member stays put")
+
+
+func test_marker_labels_never_overlap() -> void:
+	var used: Array[Rect2] = []
+	var y1 := Hud.clear_label_y(used, Rect2(100, 100, 80, 15))
+	var y2 := Hud.clear_label_y(used, Rect2(120, 104, 80, 15))
+	assert_true(y2 < y1 - 10.0, "the second label moves up clear of the first (%s, %s)" % [y1, y2])
+	assert_false(used[0].intersects(used[1]))

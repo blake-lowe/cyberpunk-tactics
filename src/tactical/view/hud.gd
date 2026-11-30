@@ -1352,6 +1352,18 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 	_layout.call_deferred()
 
 
+## The baseline y for a marker label whose box is `box` (top-left at its text's top) so it overlaps
+## none of `used`, moving up a line at a time; the box it ends in is added to `used`.
+static func clear_label_y(used: Array[Rect2], box: Rect2) -> float:
+	var b := box
+	for i in 8:
+		if not used.any(func(u: Rect2): return u.intersects(b)):
+			break
+		b.position.y -= b.size.y + 2.0
+	used.append(b)
+	return b.position.y + Hud.MARK_FONT
+
+
 ## The unit card's move label: MOVE, or, jacked in (the map's clicks go to the NET), what to do
 ## to walk.
 static func move_word(jacked: bool) -> String:

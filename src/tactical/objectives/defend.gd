@@ -325,9 +325,9 @@ func hud_text() -> String:
 	return "\n".join(lines)
 
 
-## The loss rule in plain words, for the round tab.
+## The loss rule in plain words, for the round tab (the order above it names the room).
 func rule_text() -> String:
-	return "DON'T LET THEM OUTNUMBER YOU IN THE %s" % _room_text()
+	return "DON'T LET THEM OUTNUMBER YOU IN THE ROOM"
 
 
 ## The round tab's own lines: the loss rule, and while they outnumber the crew in the room, how
@@ -338,8 +338,7 @@ func shape_line() -> String:
 	var n := lost_in()
 	if n < 0:
 		return rule_text()
-	var what := _room_text()
-	return "THEY OUTNUMBER YOU IN THE %s\n%s LOST %s" % [what, what, "AT ROUND END" if n <= 1 else "IN %d" % n]
+	return "THEY OUTNUMBER YOU\nROOM LOST %s" % ("AT ROUND END" if n <= 1 else "IN %d" % n)
 
 
 func order() -> String:

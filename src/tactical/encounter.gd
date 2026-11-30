@@ -1670,8 +1670,12 @@ func _civilians_tick() -> void:
 		var reach: Dictionary = nav.reachable(u.pos, 10, through)
 		var best: Vector3i = u.pos
 		var stuck: Vector3i = u.pos   # the closest stop counting 1-wide ways and doorways, if nothing else gets closer
+		var out_past := Vector3i(-1, -1, -1)   # a way off the map with one of the crew standing on it
 		for cell in reach:
 			if occ.has(cell):
+				if way == "flee" and not through.has(cell) and int(goal.get(cell, 9999)) == 0 \
+						and (out_past.x < 0 or int(reach[cell]) < int(reach[out_past]) or (int(reach[cell]) == int(reach[out_past]) and cell < out_past)):
+					out_past = cell   # playtest 2 (seed 303, the motel's only door): squeeze past them and out
 				continue
 			var d := int(goal.get(cell, 9999))
 			if d < int(goal.get(stuck, 9999)):
@@ -1680,6 +1684,8 @@ func _civilians_tick() -> void:
 				best = cell
 		if best == u.pos:
 			best = stuck
+		if out_past.x >= 0 and int(goal.get(best, 9999)) > 0:
+			best = out_past
 		if best != u.pos:
 			var path: Array[Vector3i] = nav.path(u.pos, best, through)
 			var full: Array = [u.pos]

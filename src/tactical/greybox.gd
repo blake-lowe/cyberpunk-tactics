@@ -2086,6 +2086,7 @@ func _draw_markers(c: Control) -> void:
 	if _alt_on and ap_icons:
 		for p in AccessPoints.seen(enc, fog_on):
 			ap_cells[p.cell] = true
+	var used: Array[Rect2] = []   # labels already drawn: one that would overlap moves up (eliminate's markers sit close)
 	for mk in objective_marks():
 		var wp: Vector3 = mk[0]
 		var col: Color = mk[2]
@@ -2106,6 +2107,7 @@ func _draw_markers(c: Control) -> void:
 			var label := Hud.marker_label(String(mk[1]), dist)
 			var lw := Hud.F_BOLD.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT).x
 			var lp := Vector2(clampf(sp.x - lw * 0.5, r.position.x, r.end.x - lw), y - 22 * k)   # long names stay on screen
+			lp.y = Hud.clear_label_y(used, Rect2(lp - Vector2(0, Hud.MARK_FONT), Vector2(lw, Hud.MARK_FONT + 4)))
 			c.draw_string_outline(Hud.F_BOLD, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT, 4, Color(0, 0, 0, 0.85))
 			c.draw_string(Hud.F_BOLD, lp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.MARK_FONT, col)
 		else:
@@ -8044,7 +8046,7 @@ func _update_hover() -> void:
 		if cover_mode and enc.los.blocker(hover) != "":
 			hud.tip("[b]%s[/b]" % ("Cover piece · [code]%d HP[/code]" % enc.los.cover_hp[hover] if enc.los.cover_hp.get(hover, 0) > 0 else "Wall / door"), mouse, "// SHOOT COVER", Hud.GOLD)
 		elif move_opts.has(hover):
-			var p: Array[Vector3i] = enc._with_locks(func(): return enc.nav.path(enc.cur.pos, hover, enc.occupied(enc.cur)))
+			var p: Array[Vector3i] = enc._with_locks(func(): return enc.nav.path(enc.cur.pos, hover, enc._blocking(enc.cur)))   # the squares move_to walks (allies and bystanders passed)
 			var ws := _watch_status()
 			var warn := ""
 			if ws.seen > 0:
