@@ -72,6 +72,10 @@ func act(action: String) -> Dictionary:
 	return {"ok": true}
 
 
+func grab_line() -> String:
+	return "Carry it to the drop point."
+
+
 func action_title(action: String) -> String:
 	return "LEAVE PACKAGE" if action == "drop" else super(action)
 

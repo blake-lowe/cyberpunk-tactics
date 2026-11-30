@@ -79,6 +79,28 @@ func test_a_delivery_is_not_near_done_until_it_is_left() -> void:
 	assert_true(s.obj.near_done(), "a snatch's grab still counts")
 
 
+## A delivery's carrier went down, the next one picked the package up, and the log said "Carry
+## it to the extraction zone." while the HUD said LEAVE IT AT THE DROP POINT.
+func test_picking_up_a_dropped_delivery_says_where_it_goes() -> void:
+	var e := _job("deliver")
+	var o := e.objective
+	var u: Dictionary = e.units[int(o.carrier)]
+	u.c.dead = true
+	e._check_end()
+	var other: Dictionary = e.units[1]
+	e.cur = other
+	e.turn = TurnState.begin(e.dice, other.c)
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0)]:
+		var v: Vector3i = o.cell + d
+		if e.m.walkable(v.z, Vector2i(v.x, v.y)) and not e.occupied(other).has(v):
+			other.pos = v
+			break
+	assert_true(e.obj_act("grab").ok)
+	assert_true(String(e.log[-1]).ends_with("Carry it to the drop point."), String(e.log[-1]))
+	var s := _job("snatch")
+	assert_eq(s.obj.grab_line(), "Carry it to the extraction zone.")
+
+
 ## Worm's +2 to Backdoor (CPR core p.203) was rolled but not shown: the BACKDOOR row's odds
 ## called NetRun.chance without "backdoor".
 func test_the_backdoor_odds_count_a_running_worm() -> void:
