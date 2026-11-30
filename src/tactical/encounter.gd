@@ -3043,8 +3043,9 @@ func _no_stop(u: Dictionary) -> Dictionary:
 ## HOUSE-RULE (owner approved, playtest 2: a panicked vendor on the one square inside a motel's
 ## only door, wanting out through the door the crew stood on, held both sides for four rounds):
 ## a crew member moves through a bystander's square, or swaps squares with them, as through an
-## ally's; the bystander, likewise, through the crew's (_civilians_tick). Any bystander who can
-## still move (calm or panicked, not one turned hostile); never a guard, a ward or the downed.
+## ally's; the bystander, likewise, through the crew's (_civilians_tick). A panicked bystander who
+## can still move (not one turned hostile); calm ones still block (everyday life steps aside on its
+## own: StreetLife), as never a guard, a ward or the downed.
 ## Likewise (playtest 2: crew standing on all seven rendezvous squares held an escort's client off
 ## them), a ward swaps with a crew member who stands on the square the ward is headed for
 ## (Objective.ward_goal).
@@ -3053,7 +3054,7 @@ func _swaps_with(mover: Dictionary, o: Dictionary) -> bool:
 		return false
 	if is_hostage(mover) and int(o.team) == CREW and not is_hostage(o) and not o.get("civ", false):
 		return obj != null and obj.ward_goal().has(o.pos)
-	return bool(o.get("civ", false)) and o.c.can_act() \
+	return bool(o.get("civ", false)) and bool(o.get("panic", false)) and o.c.can_act() \
 		and int(mover.team) == CREW and not mover.get("civ", false) and not is_hostage(mover) \
 		and not hostile(int(o.team), CREW)
 
