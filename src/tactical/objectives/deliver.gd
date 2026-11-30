@@ -34,6 +34,13 @@ func check_end() -> String:
 	return "won" if o.delivered else ""   # then the way out (Objective.extracting)
 
 
+## The main part is leaving the package, not carrying it (snatch's near_done counts a carrier: here
+## the crew starts with one, so the detection clock rolled "the objective is taken", a window paid
+## its bonus and a near-completion twist sprang on round 1; playtest 2).
+func near_done() -> bool:
+	return done() or bool(o.get("delivered", false))
+
+
 func actions() -> Array[String]:
 	var out: Array[String] = []   # typed: a bare [] from a ternary comes back untyped
 	if o.delivered or e.cur.is_empty():
@@ -63,6 +70,10 @@ func act(action: String) -> Dictionary:
 	e.say("%s leaves the %s at the drop point. Get out." % [e.cur.c.display_name, item_short("package")])
 	e._check_end()
 	return {"ok": true}
+
+
+func grab_line() -> String:
+	return "Carry it to the drop point."
 
 
 func action_title(action: String) -> String:

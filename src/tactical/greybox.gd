@@ -5475,6 +5475,15 @@ func _arm(m: String) -> void:
 	tool = {"suppress": "suppress", "shell": "shell", "melee": "melee", "brawl": "melee"}.get(m, "")
 
 
+## The armed attack stage closes: nobody of the crew is acting, the attacks are spent, or the turn
+## it was armed in has ended (END TURN after a ROF 2 weapon's first hit left it armed, and the next
+## crew member's turn opened with melee/brawl armed: playtest 2).
+static func attack_stage_over(cur: Dictionary, turn: Object, armed_turn: Object) -> bool:
+	if cur.is_empty() or int(cur.team) != 0 or turn != armed_turn:
+		return true
+	return not (turn.action_available or turn.attacks_left > 0)
+
+
 func _back_to_main() -> void:
 	stage = "main"
 	tool = ""
@@ -5506,8 +5515,8 @@ func _after_action() -> void:
 	await _play_events()
 	busy = false
 	hud.log_hold = false
-	if stage == "attack" and (enc.cur.is_empty() or enc.cur.team != 0 or not (enc.turn.action_available or enc.turn.attacks_left > 0)):
-		_back_to_main()   # the attack is spent: back to the main bar (a ROF 2 second shot stays armed)
+	if stage == "attack" and attack_stage_over(enc.cur, enc.turn, _view_turn):
+		_back_to_main()   # the attack is spent, or the turn ended: back to the main bar (a ROF 2 second shot stays armed)
 	if stage == "chrome" and (enc.cur.is_empty() or enc.cur.team != 0 or enc.cur.id != _last_cur):
 		_back_to_main()   # someone else's turn: the chrome menu was theirs
 	if _rebuild:

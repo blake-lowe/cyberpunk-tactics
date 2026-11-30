@@ -1151,6 +1151,14 @@ func _team_col(u: Dictionary, enc: Encounter = null) -> Color:
 
 ## The line under a crew member's name: their role, or HOSTAGE for a rescue's freed captive (on
 ## the crew's side and the player's to move, but not one of the crew).
+## The unit card's condition word: its wound state, or GOT AWAY for one that left the map alive
+## (a mark that escaped is `dead` to the rules, off the map, but was never flatlined).
+static func condition_word(u: Dictionary) -> String:
+	if bool(u.get("fled", false)):
+		return "GOT AWAY"
+	return ["UNHURT", "LIGHTLY WOUNDED", "SERIOUSLY WOUNDED", "MORTALLY WOUNDED", "FLATLINED"][(u.c as Combatant).wound_state()]
+
+
 static func crew_tag(u: Dictionary) -> String:
 	return String(u.get("ward", "HOSTAGE")) if bool(u.get("captive", false)) else String(u.c.role).to_upper()   # escort's client: CLIENT
 
@@ -1291,7 +1299,7 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 		nv.add_theme_constant_override("separation", 0)
 		top.add_child(nv)
 		nv.add_child(_text(c.display_name.to_upper(), F_DISPLAY, 40, GOLD if crew_turn else RED))
-		nv.add_child(_text(crew_tag(enc.cur) + "  ·  " + ["UNHURT", "LIGHTLY WOUNDED", "SERIOUSLY WOUNDED", "MORTALLY WOUNDED", "FLATLINED"][c.wound_state()], F_DISPLAY, 20, CYAN if crew_turn else RED))
+		nv.add_child(_text(crew_tag(enc.cur) + "  ·  " + condition_word(enc.cur), F_DISPLAY, 20, CYAN if crew_turn else RED))
 		_card.add_child(top)
 		var hp := HBoxContainer.new()
 		hp.add_theme_constant_override("separation", 8)
@@ -2638,7 +2646,7 @@ func _net_refresh(enc: Encounter) -> void:
 	match String(here.type):
 		"firewall":
 			if not run.broken.has(run.current):
-				add.call("BACKDOOR %d%% · DV%d" % [roundi(run.chance(int(here.dv)) * 100), int(here.dv)], "backdoor")
+				add.call("BACKDOOR %d%% · DV%d" % [roundi(run.chance(int(here.dv), "backdoor") * 100), int(here.dv)], "backdoor")
 		"control":
 			if not run.held.has(run.current):
 				add.call("CONTROL %d%% · DV%d" % [roundi(run.chance(int(here.dv)) * 100), int(here.dv)], "control")
@@ -2671,8 +2679,7 @@ func _net_refresh(enc: Encounter) -> void:
 		return
 	_net_box.add_child(_text("ROUTE (FREE)", F_PIXEL, 20, DIM))
 	var dist := run.route()
-	var ids := dist.keys()
-	ids.sort_custom(func(x, y): return int(dist[x]) < int(dist[y]) or (int(dist[x]) == int(dist[y]) and _is_target(enc, run, x)))
+	var ids := route_order(enc, run, dist)
 	for id in ids.slice(0, maxi(2, 6 - turret_rows)):   # fewer route rows while turret rows take the room
 		var nid: int = id
 		var b := _net_button("%s %s" % ["›".repeat(mini(3, int(dist[id]))), _node_label(run.arch.nodes[nid], enc, run)], func(): action.emit("net_move", nid), 296, 24)
@@ -2894,6 +2901,23 @@ func _tip_beside_net(text: String, head: String, row: Control) -> void:
 	var r := row.get_global_rect()
 	var pos := Vector2(_net_panel.position.x - _tip.size.x - 10, r.position.y - global_position.y - 8)
 	_tip.position = pos.clamp(Vector2.ZERO, size - _tip.size - Vector2(4, 4))
+
+
+## The ROUTE rows' order (only the first few fit): nearest first; at the same distance the target
+## File, then the way deeper (a higher NET level), so the list never cuts the way on (playtest 2:
+## with a full deck the Hub's three rows were its Control Nodes and File, not the Firewall down).
+static func route_order(enc: Encounter, run: NetRun, dist: Dictionary) -> Array:
+	var ids := dist.keys()
+	var key := func(x: int) -> Array:
+		return [int(dist[x]), 0 if _is_target(enc, run, x) else 1, -int(run.arch.nodes[x].zone), x]
+	ids.sort_custom(func(x, y):
+		var a: Array = key.call(x)
+		var b: Array = key.call(y)
+		for i in a.size():
+			if a[i] != b[i]:
+				return a[i] < b[i]
+		return false)
+	return ids
 
 
 static func _is_target(enc: Encounter, run: NetRun, id: int) -> bool:

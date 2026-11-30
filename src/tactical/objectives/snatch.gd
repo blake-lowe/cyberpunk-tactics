@@ -60,9 +60,15 @@ func act(action: String) -> Dictionary:
 		return r
 	o.carrier = e.cur.id
 	e.events.append({"type": "grab", "unit": e.cur.id, "cell": o.cell})
-	e.say("%s has the %s. Carry it to the extraction zone." % [e.cur.c.display_name, item_short("package")])
+	e.say("%s has the %s. %s" % [e.cur.c.display_name, item_short("package"), grab_line()])
 	e._check_end()
 	return {"ok": true}
+
+
+## Where the package goes once it's picked up (the grab's log line). A delivery takes it to the
+## drop point instead (playtest 2: its re-grab said "Carry it to the extraction zone").
+func grab_line() -> String:
+	return "Carry it to the extraction zone."
 
 
 func hud_text() -> String:
