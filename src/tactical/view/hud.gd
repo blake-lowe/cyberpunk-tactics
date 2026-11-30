@@ -2646,7 +2646,7 @@ func _net_refresh(enc: Encounter) -> void:
 	match String(here.type):
 		"firewall":
 			if not run.broken.has(run.current):
-				add.call("BACKDOOR %d%% · DV%d" % [roundi(run.chance(int(here.dv)) * 100), int(here.dv)], "backdoor")
+				add.call("BACKDOOR %d%% · DV%d" % [roundi(run.chance(int(here.dv), "backdoor") * 100), int(here.dv)], "backdoor")
 		"control":
 			if not run.held.has(run.current):
 				add.call("CONTROL %d%% · DV%d" % [roundi(run.chance(int(here.dv)) * 100), int(here.dv)], "control")
@@ -2679,8 +2679,7 @@ func _net_refresh(enc: Encounter) -> void:
 		return
 	_net_box.add_child(_text("ROUTE (FREE)", F_PIXEL, 20, DIM))
 	var dist := run.route()
-	var ids := dist.keys()
-	ids.sort_custom(func(x, y): return int(dist[x]) < int(dist[y]) or (int(dist[x]) == int(dist[y]) and _is_target(enc, run, x)))
+	var ids := route_order(enc, run, dist)
 	for id in ids.slice(0, maxi(2, 6 - turret_rows)):   # fewer route rows while turret rows take the room
 		var nid: int = id
 		var b := _net_button("%s %s" % ["›".repeat(mini(3, int(dist[id]))), _node_label(run.arch.nodes[nid], enc, run)], func(): action.emit("net_move", nid), 296, 24)
@@ -2902,6 +2901,23 @@ func _tip_beside_net(text: String, head: String, row: Control) -> void:
 	var r := row.get_global_rect()
 	var pos := Vector2(_net_panel.position.x - _tip.size.x - 10, r.position.y - global_position.y - 8)
 	_tip.position = pos.clamp(Vector2.ZERO, size - _tip.size - Vector2(4, 4))
+
+
+## The ROUTE rows' order (only the first few fit): nearest first; at the same distance the target
+## File, then the way deeper (a higher NET level), so the list never cuts the way on (playtest 2:
+## with a full deck the Hub's three rows were its Control Nodes and File, not the Firewall down).
+static func route_order(enc: Encounter, run: NetRun, dist: Dictionary) -> Array:
+	var ids := dist.keys()
+	var key := func(x: int) -> Array:
+		return [int(dist[x]), 0 if _is_target(enc, run, x) else 1, -int(run.arch.nodes[x].zone), x]
+	ids.sort_custom(func(x, y):
+		var a: Array = key.call(x)
+		var b: Array = key.call(y)
+		for i in a.size():
+			if a[i] != b[i]:
+				return a[i] < b[i]
+		return false)
+	return ids
 
 
 static func _is_target(enc: Encounter, run: NetRun, id: int) -> bool:

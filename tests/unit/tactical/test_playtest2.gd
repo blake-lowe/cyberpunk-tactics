@@ -37,3 +37,33 @@ func test_an_escaped_unit_reads_got_away_not_flatlined() -> void:
 	assert_eq(Hud.condition_word(u), "FLATLINED")
 	u["fled"] = true
 	assert_eq(Hud.condition_word(u), "GOT AWAY")
+
+
+## The ROUTE list shows only its first few rows: at a Level 2 Hub with three Control Nodes and a
+## File beside it, the Firewall down to Level 3 (the way to the target) was cut off the list.
+func test_the_route_list_puts_the_way_deeper_first() -> void:
+	var e := _job("data")
+	var a := NetArchitecture.new()
+	var hub := a.add_node({"type": "hub", "zone": 2, "subnet": 1})
+	var side: Array[int] = []
+	for i in 3:
+		side.append(a.add_node({"type": "control", "zone": 2, "subnet": 1, "dv": 8}))
+	side.append(a.add_node({"type": "file", "zone": 2, "subnet": 1, "dv": 8}))
+	var fw := a.add_node({"type": "firewall", "zone": 3, "subnet": 2, "dv": 8})
+	for n in side:
+		a.link(hub, n)
+	a.link(hub, fw)
+	var run := NetRun.new(a, Recruit.generate(Dice.new(1), "netrunner", "edgerunner"))
+	run.current = hub
+	for n in a.nodes.size():
+		run.revealed[n] = true
+	var order := Hud.route_order(e, run, run.route())
+	assert_eq(order.size(), 5)
+	assert_eq(int(order[0]), fw, "the way down to Level 3 leads the list")
+
+
+## Worm's +2 to Backdoor (CPR core p.203) was rolled but not shown: the BACKDOOR row's odds
+## called NetRun.chance without "backdoor".
+func test_the_backdoor_odds_count_a_running_worm() -> void:
+	var src := FileAccess.get_file_as_string("res://src/tactical/view/hud.gd")
+	assert_true(src.contains("run.chance(int(here.dv), \"backdoor\")"), "the BACKDOOR row asks for the backdoor boost")
