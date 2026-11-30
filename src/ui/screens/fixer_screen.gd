@@ -101,7 +101,7 @@ const WIPED_LINE := "The crew is gone. Sign someone new to keep going."
 ## (playtest: after the whole crew flatlined it said "Rest in the Bunks first").
 static func unfit_note(c: Campaign) -> String:
 	if c.alive_crew().is_empty():
-		return "Nobody's left on the crew. Sign someone new on the HIRE tab."
+		return "Nobody's left on the crew. Hire someone new on the HIRE tab."
 	return "Nobody on the crew is fit to work. Rest in the Bunks first."
 
 
