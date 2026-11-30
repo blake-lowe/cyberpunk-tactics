@@ -1151,6 +1151,14 @@ func _team_col(u: Dictionary, enc: Encounter = null) -> Color:
 
 ## The line under a crew member's name: their role, or HOSTAGE for a rescue's freed captive (on
 ## the crew's side and the player's to move, but not one of the crew).
+## The unit card's condition word: its wound state, or GOT AWAY for one that left the map alive
+## (a mark that escaped is `dead` to the rules, off the map, but was never flatlined).
+static func condition_word(u: Dictionary) -> String:
+	if bool(u.get("fled", false)):
+		return "GOT AWAY"
+	return ["UNHURT", "LIGHTLY WOUNDED", "SERIOUSLY WOUNDED", "MORTALLY WOUNDED", "FLATLINED"][(u.c as Combatant).wound_state()]
+
+
 static func crew_tag(u: Dictionary) -> String:
 	return String(u.get("ward", "HOSTAGE")) if bool(u.get("captive", false)) else String(u.c.role).to_upper()   # escort's client: CLIENT
 
@@ -1291,7 +1299,7 @@ func refresh(enc: Encounter, mode: int, cover_mode: bool, floor_text: String) ->
 		nv.add_theme_constant_override("separation", 0)
 		top.add_child(nv)
 		nv.add_child(_text(c.display_name.to_upper(), F_DISPLAY, 40, GOLD if crew_turn else RED))
-		nv.add_child(_text(crew_tag(enc.cur) + "  ·  " + ["UNHURT", "LIGHTLY WOUNDED", "SERIOUSLY WOUNDED", "MORTALLY WOUNDED", "FLATLINED"][c.wound_state()], F_DISPLAY, 20, CYAN if crew_turn else RED))
+		nv.add_child(_text(crew_tag(enc.cur) + "  ·  " + condition_word(enc.cur), F_DISPLAY, 20, CYAN if crew_turn else RED))
 		_card.add_child(top)
 		var hp := HBoxContainer.new()
 		hp.add_theme_constant_override("separation", 8)
