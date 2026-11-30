@@ -6749,7 +6749,7 @@ func _ev_psychosis(e: Dictionary) -> void:
 	if bool(e.get("on", false)):
 		_focus_unit = u.id
 		_float(u, "CYBERPSYCHOSIS", Hud.RED, CalloutQueue.WOUND_LIFE_MS)
-		hud.turn_banner("%s HAS LOST IT · CYBERPSYCHOSIS" % u.c.display_name.to_upper(), Hud.RED)
+		hud.turn_banner("%s HAS GONE CYBERPSYCHO" % u.c.display_name.to_upper(), Hud.RED)
 		_ui_snd("sfx_beep", -2.0)
 		await get_tree().create_timer(0.8).timeout
 	elif _seen(u.pos):

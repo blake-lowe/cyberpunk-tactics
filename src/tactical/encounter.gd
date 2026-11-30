@@ -671,7 +671,7 @@ func _psychosis_note(u: Dictionary) -> void:
 	if turn.psychotic and not u.has("psychotic"):
 		u["psychotic"] = true
 		if int(u.team) == CREW:
-			say("%s loses it: a cyberpsychosis episode. They lash out at whoever is nearest, crew included." % u.c.display_name)
+			say("%s has gone cyberpsycho. They lash out at whoever is nearest, crew included." % u.c.display_name)
 		events.append({"type": "psychosis", "unit": u.id, "on": true})
 	elif not turn.psychotic and u.has("psychotic"):
 		u.erase("psychotic")
