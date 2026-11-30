@@ -62,6 +62,20 @@ func test_the_route_list_puts_the_way_deeper_first() -> void:
 	assert_eq(int(order[0]), fw, "the way down to Level 3 leads the list")
 
 
+## A delivery starts with the package in the crew's hands; snatch's near_done (a carrier) made it
+## "near completion" on round 1: "Detection clock: the objective is taken" before a step was taken.
+func test_a_delivery_is_not_near_done_until_it_is_left() -> void:
+	var e := _job("deliver")
+	var o := e.objective
+	assert_true(int(o.carrier) >= 0, "the crew walks in carrying it")
+	assert_false(e.obj.near_done(), "carrying it in is not the job done")
+	o.delivered = true
+	assert_true(e.obj.near_done(), "left at the drop point: only the way out is left")
+	var s := _job("snatch")
+	s.objective.carrier = int(s.units[0].id)
+	assert_true(s.obj.near_done(), "a snatch's grab still counts")
+
+
 ## Worm's +2 to Backdoor (CPR core p.203) was rolled but not shown: the BACKDOOR row's odds
 ## called NetRun.chance without "backdoor".
 func test_the_backdoor_odds_count_a_running_worm() -> void:
